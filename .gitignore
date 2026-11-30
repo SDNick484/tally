@@ -1,0 +1,10 @@
+__pycache__/
+*.egg-info/
+.venv/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+# Runtime config and data hold keys and real spend; never tracked.
+*.env
+*.db
