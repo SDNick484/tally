@@ -60,6 +60,7 @@ def test_api_summary(client):
         "last_sync_error",
         "data_refreshed_at",
         "stale",
+        "alerts",
     }
     assert data["credit_usd"] == "100.00"
     assert data["credit_micro_usd"] == 100_000_000

@@ -42,6 +42,12 @@ LAN_CIDRS|127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16|Networks t
 LAN_HOSTS||Comma-separated local hostnames that LAN devices may use for tally.
 API_TOKEN||Bearer token for scripts. Empty turns token access off.
 MCP_TOKEN||Bearer tokens for the MCP endpoint, comma-separated. Empty turns it off.
+ALERT_THRESHOLDS|50,80,100|Percentages of the credit that raise an alert, comma-separated.
+ANOMALY_MULTIPLE|3|An app is flagged above this many times its median day.
+ANOMALY_MIN_USD|1.00|A day under this many USD is never flagged.
+HA_URL||Home Assistant for notifications, such as http://homeassistant.example:8123.
+HA_TOKEN||Home Assistant long-lived access token.
+HA_NOTIFY_SERVICE||Notify service without "notify.", such as mobile_app_phone.
 TABLE
 }
 

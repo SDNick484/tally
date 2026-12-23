@@ -166,3 +166,23 @@ def test_access_rule_applies(make_settings, path):
     client = create_app(make_settings(MCP_TOKEN="made-up-token")).test_client()
     outside = {"Host": "tally.example.com", "Authorization": "Bearer made-up-token"}
     assert client.get(path, headers=outside).status_code == 403
+
+
+def test_alerts_are_listed_in_the_banner_area(make_settings):
+    settings = make_settings(**KEY)
+    with db.connect(settings.db_path) as conn:
+        for n in range(7):
+            conn.execute(
+                "INSERT INTO alerts VALUES (?, ?, ?, 'some <numbers>', 'warning')",
+                (f"k{n}", to_text(NOW), f"Title {n}"),
+            )
+            conn.execute("INSERT INTO outbox (alert_key) VALUES (?)", (f"k{n}",))
+    text = create_app(settings).test_client().get("/", **LAN).text
+    assert text.index("Alerts this cycle") < text.index("This cycle</h2>")
+    assert "Title 6" in text and "Title 2" in text and "Title 1" not in text
+    assert "some &lt;numbers&gt;" in text
+    assert "And 2 older." in text
+
+
+def test_no_alerts_no_list(page):
+    assert "Alerts this cycle" not in page()

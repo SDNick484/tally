@@ -12,11 +12,13 @@ LICENSE
 tally/__init__.py
 tally/__main__.py
 tally/admin_api.py
+tally/alerts.py
 tally/app.py
 tally/auth.py
 tally/cycle.py
 tally/db.py
 tally/mcp.py
+tally/notify.py
 tally/page.py
 tally/settings.py
 tally/static/app.css

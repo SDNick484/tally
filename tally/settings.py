@@ -42,10 +42,20 @@ class Settings:
     lan_hosts: frozenset[str]
     api_token: str = field(repr=False)
     mcp_tokens: tuple[str, ...] = field(repr=False)
+    alert_thresholds: tuple[int, ...]
+    anomaly_multiple_millionths: int
+    anomaly_min_micro_usd: int
+    ha_url: str
+    ha_token: str = field(repr=False)
+    ha_notify_service: str
 
     @property
     def configured(self) -> bool:
         return bool(self.admin_key)
+
+    @property
+    def notify_configured(self) -> bool:
+        return bool(self.ha_url and self.ha_token and self.ha_notify_service)
 
     @property
     def db_path(self) -> Path:
@@ -76,6 +86,12 @@ class Settings:
             lan_hosts=frozenset(_items("LAN_HOSTS", get("LAN_HOSTS").lower())),
             api_token=_secret("API_TOKEN", get("API_TOKEN")),
             mcp_tokens=_tokens("MCP_TOKEN", get("MCP_TOKEN")),
+            alert_thresholds=_percentages("ALERT_THRESHOLDS", get("ALERT_THRESHOLDS", "50,80,100")),
+            anomaly_multiple_millionths=_multiple("ANOMALY_MULTIPLE", get("ANOMALY_MULTIPLE", "3")),
+            anomaly_min_micro_usd=_micro_usd("ANOMALY_MIN_USD", get("ANOMALY_MIN_USD", "1.00")),
+            ha_url=_ha_url(get("HA_URL")),
+            ha_token=_secret("HA_TOKEN", get("HA_TOKEN")),
+            ha_notify_service=_service("HA_NOTIFY_SERVICE", get("HA_NOTIFY_SERVICE")),
         )
 
 
@@ -97,6 +113,48 @@ def _micro_usd(name: str, text: str) -> int:
     if not value.is_finite() or value < 0:
         raise SettingsError(f"{name} must be an amount in USD, such as 100 or 12.50")
     return int(value * MICRO_PER_USD)
+
+
+def _percentages(name: str, text: str) -> tuple[int, ...]:
+    return tuple(sorted({_integer(name, item, 1, 1000) for item in _items(name, text)}))
+
+
+def _multiple(name: str, text: str) -> int:
+    """A factor from 1 to 1000, in millionths, so that comparing with it stays exact."""
+    try:
+        value = Decimal(text)
+    except InvalidOperation:
+        value = Decimal(0)
+    if not value.is_finite() or not 1 <= value <= 1000:
+        raise SettingsError(f"{name} must be a number from 1 to 1000, such as 3 or 2.5")
+    return int(value * 1_000_000)
+
+
+def _ha_url(text: str) -> str:
+    # The message leaves the value out: a URL can carry a password.
+    problem = SettingsError("HA_URL must be an http or https URL, without a login or a query")
+    if not text:
+        return ""
+    if not re.fullmatch(r"[\x21-\x7e]+", text) or "?" in text or "#" in text:
+        raise problem
+    try:
+        parts = urlsplit(text)
+        _ = parts.port  # raises when the port is not a number
+    except ValueError:
+        raise problem from None
+    if parts.scheme not in ("http", "https") or not parts.hostname or "@" in parts.netloc:
+        raise problem
+    return text.rstrip("/")
+
+
+def _service(name: str, text: str) -> str:
+    # It goes into the request's path.
+    if text and not re.fullmatch(r"[A-Za-z0-9_]+", text):
+        raise SettingsError(
+            f"{name} must be letters, digits, and underscores, such as mobile_app_phone "
+            '(without "notify.")'
+        )
+    return text
 
 
 def _secret(name: str, text: str) -> str:

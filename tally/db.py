@@ -44,6 +44,22 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
             rows INTEGER
         )""",
     ),
+    # 2: alerts, and the notifications still to be delivered
+    (
+        """CREATE TABLE alerts (
+            key TEXT PRIMARY KEY,
+            created_at TEXT,
+            title TEXT,
+            message TEXT,
+            severity TEXT
+        )""",
+        """CREATE TABLE outbox (
+            id INTEGER PRIMARY KEY,
+            alert_key TEXT,
+            created_at TEXT,
+            delivered_at TEXT
+        )""",
+    ),
 )
 
 

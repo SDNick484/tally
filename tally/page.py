@@ -14,6 +14,7 @@ from .settings import Settings
 from .summary import UNATTRIBUTED, usd
 
 WARN_PERCENT = 80
+SHOWN_ALERTS = 5
 
 
 def render(data: dict, settings: Settings, now: datetime, raw_ids: Set[str]) -> str:
@@ -25,6 +26,8 @@ def render(data: dict, settings: Settings, now: datetime, raw_ids: Set[str]) -> 
         configured=True,
         data=data,
         banner=_banner(data),
+        alerts=_alerts(data["alerts"], settings),
+        more_alerts=max(0, len(data["alerts"]) - SHOWN_ALERTS),
         cycle=_cycle(data, settings, now),
         projection=_projection(data),
         by_app=_groups(data["by_app"], raw_ids, last=UNATTRIBUTED),
@@ -58,6 +61,13 @@ def _banner(data: dict) -> dict | None:
     if data["stale"]:
         problems.append("No sync has succeeded in the last 3 hours, so these figures may be old.")
     return {"text": " ".join(problems), "error": data["last_sync_error"] if failed else None}
+
+
+def _alerts(alerts: list[dict], settings: Settings) -> list[dict]:
+    return [
+        {**alert, "day": _day_name(from_text(alert["created_at"]).astimezone(settings.tz).date())}
+        for alert in alerts[:SHOWN_ALERTS]
+    ]
 
 
 def _cycle(data: dict, settings: Settings, now: datetime) -> dict:
