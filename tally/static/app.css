@@ -261,6 +261,23 @@ h3 {
 .kind-web-search { background: var(--kind-web-search); }
 .kind-other { background: var(--kind-other); }
 
+a {
+  color: var(--accent);
+}
+
+.scroll {
+  overflow-x: auto;
+}
+
+.history tbody th {
+  width: auto;
+  min-width: 11rem;
+}
+
+.history .app {
+  white-space: nowrap;
+}
+
 .hidden {
   position: absolute;
   width: 1px;
