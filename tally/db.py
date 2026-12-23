@@ -60,6 +60,17 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
             delivered_at TEXT
         )""",
     ),
+    # 3: each UTC day's cost by kind of token or charge
+    (
+        """CREATE TABLE cost_daily_kind (
+            day TEXT,
+            api_key_id TEXT,
+            model TEXT,
+            kind TEXT,
+            micro_usd INTEGER,
+            PRIMARY KEY (day, api_key_id, model, kind)
+        )""",
+    ),
 )
 
 
@@ -147,6 +158,19 @@ def replace_costs(conn: sqlite3.Connection, span: CostSpan) -> None:
             (r.hour, r.api_key_id, r.model, r.micro_usd, r.list_micro_usd, r.requests)
             for r in span.rows
         ],
+    )
+
+
+def replace_kinds(conn: sqlite3.Connection, span: CostSpan) -> None:
+    """``replace_costs`` for the daily breakdown. The span's ends are UTC midnights."""
+    conn.execute(
+        "DELETE FROM cost_daily_kind WHERE day >= ? AND day < ?",
+        (to_text(span.starting_at)[:10], to_text(span.ending_at)[:10]),
+    )
+    conn.executemany(
+        """INSERT INTO cost_daily_kind (day, api_key_id, model, kind, micro_usd)
+           VALUES (?, ?, ?, ?, ?)""",
+        [(r.day, r.api_key_id, r.model, r.kind, r.micro_usd) for r in span.rows],
     )
 
 

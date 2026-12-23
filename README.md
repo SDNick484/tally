@@ -6,7 +6,8 @@ Several apps share one monthly API credit, and each knows at most its own
 usage. Once an hour, `tally` asks Anthropic's Usage and Cost Analytics API what
 was spent, by API key, model, and hour, and stores the answer in SQLite. It
 serves a summary of the current credit cycle: spent, remaining, and projected,
-by app, by model, and by day.
+by app, by model, and by day. It also shows what each app's money buys: fresh
+input, cache writes, cache reads, output, or web search.
 
 Anthropic reports cost per API key, so one key per app, named after the app, is
 all the attribution needs. No app changes its code, and tally never sees or
@@ -145,6 +146,9 @@ itself every 15 minutes. From the top:
 - **By app** and **By model**: spend, share, requests, and a bar, biggest first.
   `unattributed` is always the last row of the app table. A key ID in monospace
   is a key with no name.
+- **What the money buys**: one stacked bar per app, split by kind, with a
+  legend and the same shares as text. See
+  [what each kind means](#what-the-money-buys).
 - **By day**: each day of the cycle so far, newest first, with bars scaled to
   the biggest day.
 - **Freshness**: when the last sync ran, whether it succeeded, and how far
@@ -282,6 +286,32 @@ To show the numbers as Home Assistant sensors, see [Home Assistant](docs/home-as
 Claude Code usage covered by a subscription is not included, and the API credit
 does not pay for it.
 
+### What the money buys
+
+These are shares of **money**, not of tokens. The kinds have different rates, so
+a small share of money can be a large share of tokens: cache reads in particular
+cost far less per token than fresh input, and output costs more.
+
+| Kind (on the page) | `kind` in the JSON | A large share suggests |
+|---|---|---|
+| fresh input | `uncached_input_tokens` | Prompt caching is missing, or the repeated part of the prompt does not come first. |
+| cache writes | `cache_creation.ephemeral_5m_input_tokens`, `cache_creation.ephemeral_1h_input_tokens` | With few cache reads, caching does not pay for itself: the cache expires, or the prompt changes, before it is used again. |
+| cache reads | `cache_read_input_tokens` | Caching is working. To spend less, shorten what is cached or call less often. |
+| output | `output_tokens` | Look at the length of the answers, thinking included, or at the model. |
+| web search | `web_search` | The app searches often. Limit the searches per request. |
+| other | `code_execution`, `session_usage`, or a type tally does not know | Code execution, or Managed Agents session time. |
+
+The breakdown comes in UTC days and covers only complete ones, so today is not
+in it, and in other time zones a cycle's edges are off by up to a day. That is
+why tally shows shares from it and never amounts. In `/api/summary` and the MCP
+tool, each entry of `by_app` has `kinds`, a list of `kind` and `share` (a
+fraction of 1). It is empty until the app has a breakdown.
+
+The breakdown is fetched after the rest of each sync. If that fails, the failure
+is in `/var/log/tally.log`, the sync still succeeds, and the shares stay as they
+were. The previous cycle's breakdown is read with the first successful sync of a
+UTC day, and if it fails then, it is read again the next day.
+
 ## Endpoints
 
 | Path | Answer |
@@ -307,8 +337,8 @@ hostname in `LAN_HOSTS`.
 ## The Admin key
 
 **This key can manage the whole organization**: its members, its workspaces, and
-its API keys. It cannot call models. Tally only ever sends two requests with it,
-both of them reads:
+its API keys. It cannot call models. Tally only ever sends requests to two
+endpoints with it, all of them reads:
 
 - `GET /v1/organizations/api_keys`
 - `GET /v1/organizations/analytics/cost`

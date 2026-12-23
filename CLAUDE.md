@@ -37,8 +37,8 @@ has a stub of the Admin API on loopback, and blocks everything else.
 
 ## Hard rules
 
-- **`tally/admin_api.py` has two public functions, both `GET`**: `list_api_keys`
-  and `cost_rows`. The Admin key can manage the whole organization. Do not add a
+- **`tally/admin_api.py` has three public functions, all `GET`**: `list_api_keys`,
+  `cost_rows`, and `cost_breakdown_rows`. The Admin key can manage the whole organization. Do not add a
   function that writes, or one that takes a path or a method, and do not use the
   key in any other module.
 - **The Admin key never appears** in a log line, an exception, a response, a

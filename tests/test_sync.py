@@ -27,6 +27,8 @@ class Ledger:
         if self.fail:
             return (self.fail, {}, {})
         start, end = query["starting_at"][0], query["ending_at"][0]
+        if query["time_bucket_width"] == ["1d"]:  # the breakdown: see test_breakdown.py
+            return {"data": [], "data_refreshed_at": None, "has_more": False}
         refreshed = self.refreshed(start)
         rows = [
             {
@@ -59,6 +61,14 @@ def stored(settings):
 def sync_log(settings):
     with db.connect(settings.db_path) as conn:
         return [dict(row) for row in conn.execute("SELECT * FROM sync_log ORDER BY id")]
+
+
+def hourly_starts(stub):
+    return [
+        query["starting_at"][0][:10]
+        for query in stub.queries("/cost")
+        if query["time_bucket_width"] == ["1h"]
+    ]
 
 
 def test_replaces_the_range(ledger, live):
@@ -134,7 +144,7 @@ def test_previous_cycle_once_a_day(ledger, live, stub):
     def starts(now):
         stub.requests.clear()
         sync.run(settings, now)
-        return [query["starting_at"][0][:10] for query in stub.queries("/cost")]
+        return hourly_starts(stub)
 
     ledger.fail = 401
     starts(datetime(2026, 11, 3, 0, 5, tzinfo=UTC))
@@ -148,7 +158,7 @@ def test_previous_cycle_once_a_day(ledger, live, stub):
 def test_first_hour_of_a_cycle(ledger, live, stub):
     """There is no complete hour to ask for yet, only the previous cycle."""
     assert sync.run(live(), datetime(2026, 11, 1, 0, 5, tzinfo=UTC)) == 0
-    assert [query["starting_at"][0][:10] for query in stub.queries("/cost")] == ["2026-10-01"]
+    assert hourly_starts(stub) == ["2026-10-01"]
 
 
 def _hold_lock(path, held, release):

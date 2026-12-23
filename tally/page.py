@@ -11,10 +11,27 @@ from flask import render_template
 
 from .cycle import from_text
 from .settings import Settings
-from .summary import UNATTRIBUTED, usd
+from .summary import UNATTRIBUTED, shares, usd
 
 WARN_PERCENT = 80
 SHOWN_ALERTS = 5
+# What the page calls each kind, in the order of the bar and the legend. The two cache
+# write lifetimes are one here, and anything not listed is "other".
+KIND_GROUPS = (
+    ("input", "fresh input", ("uncached_input_tokens",)),
+    (
+        "cache-write",
+        "cache writes",
+        (
+            "cache_creation.ephemeral_5m_input_tokens",
+            "cache_creation.ephemeral_1h_input_tokens",
+        ),
+    ),
+    ("cache-read", "cache reads", ("cache_read_input_tokens",)),
+    ("output", "output", ("output_tokens",)),
+    ("web-search", "web search", ("web_search",)),
+    ("other", "other", ()),
+)
 
 
 def render(data: dict, settings: Settings, now: datetime, raw_ids: Set[str]) -> str:
@@ -32,6 +49,7 @@ def render(data: dict, settings: Settings, now: datetime, raw_ids: Set[str]) -> 
         projection=_projection(data),
         by_app=_groups(data["by_app"], raw_ids, last=UNATTRIBUTED),
         by_model=_groups(data["by_model"], frozenset()),
+        **_breakdown(data["by_app"], raw_ids),
         by_day=_days(data["by_day"]),
         freshness=_freshness(data, settings, now),
     )
@@ -122,6 +140,35 @@ def _groups(groups: list[dict], raw_ids: Set[str], last: str | None = None) -> l
         # sorted() is stable: the order by spend stays, and `last` moves to the end.
         for group in sorted(groups, key=lambda group: group["name"] == last)
     ]
+
+
+def _breakdown(groups: list[dict], raw_ids: Set[str]) -> dict:
+    """The "What the money buys" section: one stacked bar per app, and the legend for the
+    kinds that appear. The percentages are whole and add up to 100, so the widths do too."""
+    group_of = {kind: css for css, _, kinds in KIND_GROUPS for kind in kinds}
+    apps, seen = [], set()
+    for app in sorted(groups, key=lambda group: group["name"] == UNATTRIBUTED):
+        if not (app["micro_usd"] or app["kinds"]):
+            continue
+        # Back to the exact basis points of the summary.
+        points = dict.fromkeys((css for css, _, _ in KIND_GROUPS), 0)
+        for entry in app["kinds"]:
+            points[group_of.get(entry["kind"], "other")] += round(entry["share"] * 10_000)
+        percents = shares(list(points.values()), 100)
+        parts = [
+            {
+                "css": css,
+                "label": label,
+                "width": percent,
+                "percent": f"{percent}%" if percent else "less than 1%",
+            }
+            for (css, label, _), percent in zip(KIND_GROUPS, percents, strict=True)
+            if points[css]
+        ]
+        seen.update(part["css"] for part in parts)
+        apps.append({"name": app["name"], "raw": app["name"] in raw_ids, "parts": parts})
+    legend = [{"css": css, "label": label} for css, label, _ in KIND_GROUPS if css in seen]
+    return {"breakdown": apps, "legend": legend}
 
 
 def _days(days: list[dict]) -> list[dict]:

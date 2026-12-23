@@ -14,7 +14,7 @@ END = datetime(2026, 11, 3, 5, tzinfo=UTC)
 EMPTY = {"data": [], "data_refreshed_at": "2026-11-03T04:02:11Z", "has_more": False}
 
 
-def test_exposes_two_reads_only():
+def test_exposes_three_reads_only():
     functions = {
         name
         for name, value in vars(admin_api).items()
@@ -22,7 +22,7 @@ def test_exposes_two_reads_only():
         and value.__module__ == admin_api.__name__
         and not name.startswith("_")
     }
-    assert functions == {"list_api_keys", "cost_rows"}
+    assert functions == {"list_api_keys", "cost_rows", "cost_breakdown_rows"}
 
 
 def test_cost_rows_follows_pages(stub, live):

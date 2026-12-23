@@ -370,7 +370,7 @@ def test_version_1_database_is_upgraded(make_settings, monkeypatch):
             db.log_sync(conn, NOW, NOW)
             conn.execute("INSERT INTO cost_hourly VALUES ('2026-11-02T00:00:00Z','','m',5,5,1)")
     with db.connect(path) as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 2
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == len(db.MIGRATIONS)
         for table, rows in (("api_keys", 3), ("sync_log", 1), ("cost_hourly", 1), ("alerts", 0)):
             assert conn.execute(f"SELECT count(*) FROM {table}").fetchone()[0] == rows
         assert conn.execute("SELECT count(*) FROM outbox").fetchone()[0] == 0
