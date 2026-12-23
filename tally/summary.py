@@ -19,6 +19,8 @@ UNATTRIBUTED = "unattributed"
 NO_MODEL = "(no model)"
 STALE_AFTER = timedelta(hours=3)
 PROJECT_AFTER = timedelta(hours=48)
+# The percentages of an app's soft budget that warn and then alert.
+BUDGET_PERCENTS = (80, 100)
 # The order kinds are listed in. One that is not here comes after them, by name.
 KINDS = (
     "uncached_input_tokens",
@@ -36,8 +38,9 @@ def summary(
     conn: sqlite3.Connection, settings: Settings, now: datetime, period: str = "cycle"
 ) -> dict:
     """A cycle as JSON-ready values: the current one, or with ``period="previous"`` the one
-    before it, which has no projection. Each amount appears twice: ``*usd`` is a string with
-    two decimals, and ``*micro_usd`` is the exact integer."""
+    before it, which has no projection. The credit and the budgets are today's for either.
+    Each amount appears twice: ``*usd`` is a string with two decimals, and ``*micro_usd`` is
+    the exact integer."""
     previous = period == "previous"
     bounds = previous_cycle_bounds if previous else cycle_bounds
     start, end = bounds(now, settings.cycle_day, settings.tz)
@@ -106,6 +109,12 @@ def printable(text: str) -> str:
     return " ".join("".join(c if c.isprintable() else " " for c in text).split())
 
 
+def reached(spent: int, budget: int, percent: int) -> bool:
+    """Whether spend has come to ``percent`` of a budget, in exact integers. Any spend at all
+    has reached every percentage of a budget of zero."""
+    return spent > 0 and spent * 100 >= budget * percent
+
+
 def _money(name: str, micro: int | None) -> dict:
     return {
         f"{name}_usd": None if micro is None else usd(micro),
@@ -146,8 +155,25 @@ def _by_app(
     conn: sqlite3.Connection, settings: Settings, rows: list, spent: int, kinds: dict
 ) -> list[dict]:
     app = app_namer(conn, settings)
-    groups = _groups(rows, lambda row: app(row["api_key_id"]), spent, always=(UNATTRIBUTED,))
-    return [{**group, "kinds": kinds.get(group["name"], [])} for group in groups]
+    # An app with a budget is listed even before it has spent anything.
+    always = (UNATTRIBUTED, *settings.app_budgets)
+    groups = _groups(rows, lambda row: app(row["api_key_id"]), spent, always=always)
+    return [
+        {
+            **group,
+            **_budget(group["micro_usd"], settings.app_budgets.get(group["name"])),
+            "kinds": kinds.get(group["name"], []),
+        }
+        for group in groups
+    ]
+
+
+def _budget(spent: int, budget: int | None) -> dict:
+    """``budget_used`` is null without a budget, and for a budget of zero, which has no share."""
+    return {
+        **_money("budget", budget),
+        "budget_used": round(spent / budget, 4) if budget else None,
+    }
 
 
 def _kinds(
@@ -238,7 +264,12 @@ def as_text(data: dict, tz: tzinfo = UTC, period: str = "cycle") -> str:
         f"Remaining {data['remaining_usd']} USD.",
         _projection_line(data, period),
     ]
-    apps = [group for group in data["by_app"] if group["name"] != UNATTRIBUTED]
+    # An app that is listed only for its budget has no place among the top ones.
+    apps = [
+        group
+        for group in data["by_app"]
+        if group["name"] != UNATTRIBUTED and (group["micro_usd"] or group["requests"])
+    ]
     for label, groups in (("Top apps", apps[:5]), ("Top models", data["by_model"][:3])):
         listed = ", ".join(f"{printable(g['name'])} {g['usd']} USD" for g in groups)
         lines.append(f"{label}: {listed or 'none'}")
@@ -247,6 +278,16 @@ def as_text(data: dict, tz: tzinfo = UTC, period: str = "cycle") -> str:
         + next((g["usd"] for g in data["by_app"] if g["name"] == UNATTRIBUTED), usd(0))
         + " USD"
     )
+    over = ", ".join(
+        f"{printable(g['name'])} {g['usd']} of {g['budget_usd']} USD"
+        for g in data["by_app"]
+        if g["budget_micro_usd"] is not None
+        and g["micro_usd"] > 0
+        and g["micro_usd"] > g["budget_micro_usd"]
+    )
+    if over:
+        label = "Over today's budget" if period == "previous" else "Over budget"
+        lines.append(f"{label}: {over}")
     if data["alerts"]:
         count = len(data["alerts"])
         lines.append(

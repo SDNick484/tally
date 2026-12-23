@@ -44,6 +44,7 @@ def test_every_setting_is_documented_and_installed():
         ("ANTHROPIC_BASE_URL", "http://api.example.com"),
         ("ANTHROPIC_BASE_URL", "ftp://localhost"),
         ("APP_ALIASES", "cookbooks-ask"),
+        ("APP_BUDGETS", "cookbooks"),
         ("ALLOWED_EMAILS", ","),
         ("LAN_CIDRS", "10.0.0.1/8"),
         ("CF_TEAM_DOMAIN", "https://team.example.com"),

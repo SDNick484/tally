@@ -15,7 +15,7 @@ from typing import NamedTuple
 from . import db
 from .cycle import from_text, to_text
 from .settings import Settings
-from .summary import app_namer, printable, summary, usd
+from .summary import BUDGET_PERCENTS, app_namer, printable, reached, summary, usd
 
 log = logging.getLogger(__name__)
 
@@ -170,7 +170,36 @@ def stale(context: Context) -> Iterator[Alert]:
     )
 
 
-RULES = (thresholds, projection, anomaly, recovered, stale)
+def app_budgets(context: Context) -> Iterator[Alert]:
+    """An app reaching 80 or 100 percent of its soft budget, once each per cycle."""
+    data = context.data
+    cycle = data["cycle_start"][:10]
+    for app in data["by_app"]:
+        budget = app["budget_micro_usd"]
+        if budget is None:
+            continue
+        crossed = [p for p in BUDGET_PERCENTS if reached(app["micro_usd"], budget, p)]
+        for percent in crossed:
+            yield Alert(
+                # An app's name may hold ":". The key stays unique, since the date before it
+                # has a fixed form and the number after it has no ":". Nothing takes it apart.
+                f"app_budget:{cycle}:{app['name']}:{percent}",
+                f"Budget at {percent} percent: {app['name']}",
+                f"{app['name']} has spent {app['usd']} USD of its {app['budget_usd']} USD "
+                f"budget, {_days_left(context)} in the cycle.",
+                "alert" if percent >= 100 else "warning",
+                send=percent == crossed[-1],
+            )
+
+
+RULES = (
+    thresholds,
+    projection,
+    anomaly,
+    recovered,
+    stale,
+    app_budgets,
+)
 
 
 def evaluate(conn: sqlite3.Connection, settings: Settings, now: datetime) -> list[Alert]:

@@ -8,7 +8,7 @@ in installer/setup-head.sh; a test fails when the three disagree.
 import ipaddress
 import os
 import re
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, tzinfo
 from decimal import Decimal, InvalidOperation
@@ -18,6 +18,7 @@ from zoneinfo import ZoneInfo
 
 DEFAULT_LAN_CIDRS = "127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
 MICRO_PER_USD = 1_000_000
+MAX_BUDGET_USD = 1_000_000_000
 
 
 class SettingsError(ValueError):
@@ -35,6 +36,7 @@ class Settings:
     cycle_day: int
     tz: tzinfo
     app_aliases: Mapping[str, str]
+    app_budgets: Mapping[str, int]  # micro-USD by app name
     cf_team_domain: str
     cf_aud: str
     allowed_emails: frozenset[str]
@@ -79,6 +81,7 @@ class Settings:
             cycle_day=_integer("CYCLE_DAY", get("CYCLE_DAY", "1"), 1, 31),
             tz=_timezone(get("TZ", "UTC")),
             app_aliases=_aliases(get("APP_ALIASES")),
+            app_budgets=_budgets(get("APP_BUDGETS")),
             cf_team_domain=_hostname("CF_TEAM_DOMAIN", get("CF_TEAM_DOMAIN")),
             cf_aud=get("CF_AUD"),
             allowed_emails=frozenset(_items("ALLOWED_EMAILS", get("ALLOWED_EMAILS").lower())),
@@ -197,14 +200,34 @@ def _items(name: str, text: str) -> list[str]:
     return items
 
 
+def _pairs(name: str, text: str, shape: str) -> Iterator[tuple[str, str, str]]:
+    """Each entry of a comma-separated list, as ``(entry, left, right)``. It is split at the
+    last "=", because a key's name may contain one."""
+    for item in _items(name, text):
+        left, _, right = item.rpartition("=")
+        if not left.strip() or not right.strip():
+            raise SettingsError(f"{name} must be comma-separated {shape} pairs, not {item!r}")
+        yield item, left.strip(), right.strip()
+
+
 def _aliases(text: str) -> dict[str, str]:
-    aliases = {}
-    for item in _items("APP_ALIASES", text):
-        key_name, _, app = item.rpartition("=")
-        if not key_name.strip() or not app.strip():
-            raise SettingsError("APP_ALIASES must be comma-separated key-name=app pairs")
-        aliases[key_name.strip()] = app.strip()
-    return aliases
+    return {key_name: app for _, key_name, app in _pairs("APP_ALIASES", text, "key-name=app")}
+
+
+def _budgets(text: str) -> dict[str, int]:
+    budgets = {}
+    for item, app, amount in _pairs("APP_BUDGETS", text, "app=usd"):
+        try:
+            value = Decimal(amount)
+        except InvalidOperation:
+            value = Decimal(-1)
+        # The upper limit keeps something like 1e999999999 from overflowing.
+        if not value.is_finite() or not 0 <= value <= MAX_BUDGET_USD:
+            raise SettingsError(f"APP_BUDGETS: {item!r} needs an amount in USD, such as 30 or 7.50")
+        if app in budgets:
+            raise SettingsError(f"APP_BUDGETS lists {app!r} twice; the second entry is {item!r}")
+        budgets[app] = int(value * MICRO_PER_USD)
+    return budgets
 
 
 def _hostname(name: str, text: str) -> str:

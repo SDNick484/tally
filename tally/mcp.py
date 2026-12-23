@@ -41,7 +41,7 @@ TOOL = {
     "title": "Fleet spend",
     "description": (
         "Anthropic API spend of the self-hosted apps in a credit cycle: spent, credit, "
-        "remaining, projection, and the split by app, model, and day."
+        "remaining, projection, and the split by app (with soft budgets), model, and day."
     ),
     "inputSchema": {
         "type": "object",

@@ -91,7 +91,9 @@ data is: {{ cycle.pace }} percent.</p>{% endif %}
 {% for group in groups %}
 <tr>
 <th scope="row">{% if group.raw %}<code>{{ group.name }}</code>{% else %}{{ group.name }}{% endif %}
-<div class="bar" aria-hidden="true"><div class="fill w-{{ group.width }}"></div></div></th>
+{% if group.budget %}<span class="budget muted">{{ group.budget.text }}</span>
+{% if group.budget.note %}<span class="budget note {{ group.budget.level }}">{{ group.budget.note }}</span>{% endif %}
+{% endif %}<div class="bar" aria-hidden="true"><div class="fill w-{{ group.width }}{% if group.budget and group.budget.level %} {{ group.budget.level }}{% endif %}"></div></div></th>
 <td class="num">{{ group.usd }}</td>
 <td class="num">{{ group.percent }}</td>
 <td class="num">{{ group.requests }}</td>
@@ -108,6 +110,7 @@ data is: {{ cycle.pace }} percent.</p>{% endif %}
 {# By app. #}
 {% call group_table("By app", "App", by_app) %}
 <p class="muted">Unattributed is usage with no API key, such as the Console playground.</p>
+{% if budgets_over_credit %}<p class="muted">{{ budgets_over_credit }}</p>{% endif %}
 {% endcall %}
 
 {# What each app's money was spent on. #}

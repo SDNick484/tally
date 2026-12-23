@@ -199,6 +199,11 @@ tbody th {
   overflow-wrap: anywhere;
 }
 
+.budget {
+  display: block;
+  font-size: 0.875rem;
+}
+
 .num {
   text-align: right;
   white-space: nowrap;
