@@ -9,6 +9,7 @@ import threading
 import time
 import urllib.request
 from collections.abc import Mapping
+from urllib.parse import urlsplit
 
 import jwt
 
@@ -20,6 +21,7 @@ log = logging.getLogger(__name__)
 CERTS_MAX_AGE = 3600
 CERTS_MIN_AGE = 60
 CLOCK_SKEW = 30
+CLAUDE_ORIGINS = ("https://claude.ai", "https://claude.com")
 
 
 class Gate:
@@ -34,6 +36,24 @@ class Gate:
             # A token that fails is refused outright, even from the LAN.
             return self._access_token_ok(token)
         return self._bearer_ok(headers) or self._lan_ok(headers, peer)
+
+    def mcp_token_ok(self, headers: Mapping[str, str]) -> bool:
+        scheme, _, token = headers.get("Authorization", "").partition(" ")
+        sent = token.strip().encode()
+        # A list, not any() over a generator: every entry is compared, match or not.
+        matches = [hmac.compare_digest(sent, t.encode()) for t in self._settings.mcp_tokens]
+        return scheme.lower() == "bearer" and any(matches)
+
+    def origin_ok(self, origin: str | None) -> bool:
+        """Against DNS rebinding: a browser names the page's site in Origin, so only local
+        names and Claude's own sites pass. Other clients send none."""
+        if origin is None or origin in CLAUDE_ORIGINS:
+            return True
+        try:
+            parts = urlsplit(origin)
+        except ValueError:
+            return False
+        return parts.scheme in ("http", "https") and self._local_host(parts.netloc)
 
     def _access_token_ok(self, token: str) -> bool:
         settings = self._settings

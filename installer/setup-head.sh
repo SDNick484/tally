@@ -41,6 +41,7 @@ ALLOWED_EMAILS||Comma-separated emails allowed through Access. Empty allows all 
 LAN_CIDRS|127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16|Networks that need no login.
 LAN_HOSTS||Comma-separated local hostnames that LAN devices may use for tally.
 API_TOKEN||Bearer token for scripts. Empty turns token access off.
+MCP_TOKEN||Bearer tokens for the MCP endpoint, comma-separated. Empty turns it off.
 TABLE
 }
 

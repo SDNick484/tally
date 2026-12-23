@@ -27,6 +27,9 @@ dev = [
 [tool.setuptools]
 packages = ["tally"]
 
+[tool.setuptools.package-data]
+tally = ["static/*.css", "templates/*.html"]
+
 [tool.setuptools.dynamic]
 version = { attr = "tally.__version__" }
 

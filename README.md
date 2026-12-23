@@ -12,7 +12,8 @@ Anthropic reports cost per API key, so one key per app, named after the app, is
 all the attribution needs. No app changes its code, and tally never sees or
 proxies API traffic.
 
-A web page, an MCP tool, and alerts are planned; see the open `Prompt:` issues.
+It shows the cycle on one web page, and an MCP tool lets a Claude session ask
+what has been spent. Alerts are planned; see the open `Prompt:` issues.
 
 ## Before you install
 
@@ -119,6 +120,67 @@ the default. Run `rc-service tally restart` after a change.
 | `LAN_CIDRS` | loopback and the three RFC 1918 ranges | Comma-separated networks that need no login. Narrow it to your own network if you like. |
 | `LAN_HOSTS` | none | Comma-separated local hostnames that LAN devices may use for tally. IP addresses and `localhost` always work. |
 | `API_TOKEN` | none | Bearer token for scripts. Empty turns token access off. |
+| `MCP_TOKEN` | none | Bearer tokens for the [MCP endpoint](#asking-from-claude), comma-separated so that one can be rotated. Empty turns the endpoint off. |
+
+## The page
+
+`GET /` is one page with no JavaScript and nothing loaded from elsewhere. It
+works on a phone, follows the light or dark setting of the device, and reloads
+itself every 15 minutes. From the top:
+
+- **A banner**, only when the last sync failed (with the error) or no sync has
+  succeeded in 3 hours.
+- **This cycle**: spent of the credit, a bar, what remains, the cycle's dates,
+  and the days left. A tick on the bar marks how far through the cycle the data
+  is, so spend ahead of pace shows. The bar changes colour at 80 percent and
+  again at 100 percent, with a line of text that says the same.
+- **Projection**: where the cycle ends at this pace, over or under the credit.
+- **By app** and **By model**: spend, share, requests, and a bar, biggest first.
+  `unattributed` is always the last row of the app table. A key ID in monospace
+  is a key with no name.
+- **By day**: each day of the cycle so far, newest first, with bars scaled to
+  the biggest day.
+- **Freshness**: when the last sync ran, whether it succeeded, and how far
+  Anthropic's data goes, in the `TZ` time zone.
+
+Until `ANTHROPIC_ADMIN_KEY` is set, the page shows the setup steps instead.
+
+## Asking from Claude
+
+`POST /mcp` is a read-only MCP server (Streamable HTTP, stateless, JSON answers)
+with one tool, `get_fleet_spend`. Its optional `period` is `cycle` (the default)
+or `previous`. It answers with a short summary and the same figures as
+structured data. The previous cycle has no projection, and its remaining amount
+is measured against the present `CREDIT_USD`.
+
+It is off, and answers 404, until `MCP_TOKEN` is set. Make a token, put it in
+the settings file, and restart:
+
+```sh
+python3 -c 'import secrets; print(secrets.token_urlsafe(32))'
+vim /etc/conf.d/tally
+rc-service tally restart
+```
+
+Each request must send `Authorization: Bearer <token>`. To rotate, set both
+tokens (`MCP_TOKEN='old,new'`), move the client to the new one, then remove the
+old one.
+
+A Claude connector cannot pass an interactive Access login, so the Access and
+LAN rules do not apply to `/mcp`: the token is its only lock. In the Cloudflare
+tunnel, publish only the `/mcp` path for this, with an Access application for
+that path that has a bypass or service-token policy. Keep the page and
+everything else behind the email login. The connector URL then looks like
+`https://tally.example.com/mcp`. A client has to be able to send the bearer
+token itself. For example, in Claude Code:
+
+```sh
+claude mcp add --transport http tally https://tally.example.com/mcp \
+  --header "Authorization: Bearer <token>"
+```
+
+A request from a browser page is refused unless its `Origin` is `claude.ai`,
+`claude.com`, `localhost`, an IP address, or a name in `LAN_HOSTS`.
 
 ## Reading the numbers
 
@@ -144,11 +206,12 @@ does not pay for it.
 
 | Path | Answer |
 |---|---|
-| `GET /` | The summary as plain text |
+| `GET /` | [The page](#the-page) |
 | `GET /api/summary` | The summary as JSON. Every amount is there twice: as a string in USD with two decimals, and as an integer in micro-USD |
+| `POST /mcp` | [The MCP endpoint](#asking-from-claude), with its own login |
 | `GET /healthz` | `{"status": "ok"}` when the database opens. No login, and no data |
 
-Everything except `/healthz` needs one of these:
+Everything except `/healthz` and `/mcp` needs one of these:
 
 - a valid Cloudflare Access token, which Access adds to each request it lets
   through. A request with a bad token is refused, wherever it comes from.
@@ -157,8 +220,9 @@ Everything except `/healthz` needs one of these:
   `LAN_HOSTS` as the host in the URL. Requests that came through Cloudflare do
   not count as local.
 
-Never expose tally publicly except behind Cloudflare Access, and do not put the
-public hostname in `LAN_HOSTS`.
+Never expose tally publicly except behind Cloudflare Access (the `/mcp` path
+may bypass it, as [above](#asking-from-claude)), and do not put the public
+hostname in `LAN_HOSTS`.
 
 ## The Admin key
 
