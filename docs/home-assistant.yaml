@@ -1,0 +1,67 @@
+# Home Assistant: tally's spend as sensors, through the built-in REST integration.
+#
+# One resource feeds every sensor below, so Home Assistant asks tally once per
+# refresh. Copy this into configuration.yaml (or a package file) and put the
+# secret in secrets.yaml:
+#
+#   tally_authorization: "Bearer <the API_TOKEN from /etc/conf.d/tally>"
+#
+# The whole header value goes in the secret, including the word Bearer.
+# See home-assistant.md for the reasons and for the dashboard card.
+#
+# A sensor with a unit or a state_class must render a number, so when tally has no
+# number yet the entity is made unavailable with its availability template. The
+# value_template still renders without error in that case.
+
+rest:
+  - resource: http://tally.example.com:8795/api/summary
+    scan_interval: 900 # seconds: every 15 minutes
+    headers:
+      Authorization: !secret tally_authorization
+    sensor:
+      - name: Tally spent
+        unique_id: tally_spent
+        unit_of_measurement: USD
+        state_class: measurement
+        availability: "{{ value_json.configured }}"
+        value_template: "{{ value_json.spent_usd }}"
+
+      - name: Tally remaining
+        unique_id: tally_remaining
+        unit_of_measurement: USD
+        state_class: measurement
+        availability: "{{ value_json.configured }}"
+        value_template: "{{ value_json.remaining_usd }}"
+
+      - name: Tally percent used
+        unique_id: tally_percent_used
+        unit_of_measurement: "%"
+        state_class: measurement
+        availability: "{{ value_json.credit_micro_usd > 0 }}"
+        value_template: >-
+          {{ (value_json.spent_micro_usd / value_json.credit_micro_usd * 100) | round(1)
+             if value_json.credit_micro_usd else 0 }}
+
+      - name: Tally projected
+        unique_id: tally_projected
+        unit_of_measurement: USD
+        state_class: measurement
+        availability: "{{ value_json.projected_usd is not none }}"
+        value_template: "{{ value_json.projected_usd if value_json.projected_usd is not none else 0 }}"
+
+      - name: Tally top app
+        unique_id: tally_top_app
+        availability: "{{ value_json.by_app[0].micro_usd > 0 }}"
+        value_template: "{{ value_json.by_app[0].name }}"
+
+    binary_sensor:
+      - name: Tally stale
+        unique_id: tally_stale
+        device_class: problem
+        value_template: "{{ 'on' if value_json.stale else 'off' }}"
+
+      - name: Tally last sync failed
+        unique_id: tally_last_sync_failed
+        device_class: problem
+        availability: "{{ value_json.last_sync_ok is not none }}"
+        value_template: "{{ 'off' if value_json.last_sync_ok else 'on' }}"

@@ -182,6 +182,10 @@ claude mcp add --transport http tally https://tally.example.com/mcp \
 A request from a browser page is refused unless its `Origin` is `claude.ai`,
 `claude.com`, `localhost`, an IP address, or a name in `LAN_HOSTS`.
 
+## Home Assistant
+
+To show the numbers as Home Assistant sensors, see [Home Assistant](docs/home-assistant.md).
+
 ## Reading the numbers
 
 - **The data is late.** Anthropic's cost data typically appears within 4 hours
