@@ -5,13 +5,31 @@ from collections import defaultdict
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta, tzinfo
 
-from .cycle import cycle_bounds, floor_hour, from_text, previous_cycle_bounds, to_text
+from .cycle import (
+    cycle_bounds,
+    floor_day,
+    floor_hour,
+    from_text,
+    previous_cycle_bounds,
+    to_text,
+)
 from .settings import Settings
 
 UNATTRIBUTED = "unattributed"
 NO_MODEL = "(no model)"
 STALE_AFTER = timedelta(hours=3)
 PROJECT_AFTER = timedelta(hours=48)
+# The order kinds are listed in. One that is not here comes after them, by name.
+KINDS = (
+    "uncached_input_tokens",
+    "cache_creation.ephemeral_5m_input_tokens",
+    "cache_creation.ephemeral_1h_input_tokens",
+    "cache_read_input_tokens",
+    "output_tokens",
+    "web_search",
+    "code_execution",
+    "session_usage",
+)
 
 
 def summary(
@@ -42,7 +60,7 @@ def summary(
         **_money("spent", spent),
         **_money("remaining", settings.credit_micro_usd - spent),
         **_money("projected", None if previous else _projection(spent, start, end, refreshed_at)),
-        "by_app": _by_app(conn, settings, rows, spent),
+        "by_app": _by_app(conn, settings, rows, spent, _kinds(conn, settings, start, end)),
         "by_model": _groups(rows, lambda row: row["model"] or NO_MODEL, spent),
         "by_day": _by_day(rows, start, min(now, end - timedelta(seconds=1)), settings),
         "alerts": _alerts(conn, start, end),
@@ -59,6 +77,19 @@ def usd(micro: int) -> str:
     cents = (abs(micro) + 5_000) // 10_000
     sign = "-" if micro < 0 and cents else ""
     return f"{sign}{cents // 100}.{cents % 100:02d}"
+
+
+def shares(amounts: list[int], whole: int) -> list[int]:
+    """``whole`` split in proportion to ``amounts``, none of them negative, in integers that
+    add up to it exactly (the largest remainder method). All zeros when there is nothing."""
+    total = sum(amounts)
+    if not total:
+        return [0] * len(amounts)
+    parts = [amount * whole // total for amount in amounts]
+    by_remainder = sorted(range(len(amounts)), key=lambda i: -(amounts[i] * whole % total))
+    for i in by_remainder[: whole - sum(parts)]:
+        parts[i] += 1
+    return parts
 
 
 def unnamed_keys(conn: sqlite3.Connection) -> set[str]:
@@ -111,9 +142,39 @@ def app_namer(conn: sqlite3.Connection, settings: Settings) -> Callable[[str], s
     return app
 
 
-def _by_app(conn: sqlite3.Connection, settings: Settings, rows: list, spent: int) -> list[dict]:
+def _by_app(
+    conn: sqlite3.Connection, settings: Settings, rows: list, spent: int, kinds: dict
+) -> list[dict]:
     app = app_namer(conn, settings)
-    return _groups(rows, lambda row: app(row["api_key_id"]), spent, always=(UNATTRIBUTED,))
+    groups = _groups(rows, lambda row: app(row["api_key_id"]), spent, always=(UNATTRIBUTED,))
+    return [{**group, "kinds": kinds.get(group["name"], [])} for group in groups]
+
+
+def _kinds(
+    conn: sqlite3.Connection, settings: Settings, start: datetime, end: datetime
+) -> dict[str, list[dict]]:
+    """Each app's shares of money by kind, over the cycle's UTC days. The days do not line
+    up with a cycle in local time, so only shares come out of this table, never amounts."""
+    app = app_namer(conn, settings)
+    micro: defaultdict = defaultdict(lambda: defaultdict(int))
+    for row in conn.execute(
+        """SELECT api_key_id, kind, micro_usd FROM cost_daily_kind
+           WHERE day >= ? AND day < ?""",
+        (to_text(floor_day(start))[:10], to_text(floor_day(end))[:10]),
+    ):
+        micro[app(row["api_key_id"])][row["kind"]] += row["micro_usd"]
+
+    def place(kind: str) -> tuple[int, str]:
+        return (KINDS.index(kind) if kind in KINDS else len(KINDS), kind)
+
+    result = {}
+    for name, by_kind in micro.items():
+        listed = sorted((kind for kind in by_kind if by_kind[kind] > 0), key=place)
+        parts = shares([by_kind[kind] for kind in listed], 10_000)
+        result[name] = [
+            {"kind": kind, "share": part / 10_000} for kind, part in zip(listed, parts, strict=True)
+        ]
+    return result
 
 
 def _alerts(conn: sqlite3.Connection, start: datetime, end: datetime) -> list[dict]:

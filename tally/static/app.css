@@ -11,6 +11,12 @@
   --accent: #2457c5;
   --warning: #8a5a00;
   --alert: #b3261e;
+  --kind-input: #257de0;
+  --kind-cache-write: #f47230;
+  --kind-cache-read: #00b894;
+  --kind-output: #f2a600;
+  --kind-web-search: #ee7fac;
+  --kind-other: #008a17;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -24,6 +30,12 @@
     --accent: #7ea8ff;
     --warning: #f0b429;
     --alert: #ff8a80;
+    --kind-input: #338ced;
+    --kind-cache-write: #e76624;
+    --kind-cache-read: #00a888;
+    --kind-output: #d28e05;
+    --kind-web-search: #e24d8b;
+    --kind-other: #0aac23;
   }
 }
 
@@ -204,6 +216,50 @@ tbody th {
 .days td {
   vertical-align: middle;
 }
+
+h3 {
+  margin: 0.9rem 0 0.3rem;
+  font-size: 0.95rem;
+  overflow-wrap: anywhere;
+}
+
+/* Segments are w-N wide, and their widths add up to 100 at most. */
+.stack {
+  display: flex;
+  height: 0.9rem;
+  overflow: hidden;
+  border-radius: 0.25rem;
+  background: var(--track);
+}
+
+.stack > div + div {
+  border-left: 2px solid var(--card);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin: 0.5rem 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+}
+
+.swatch {
+  display: inline-block;
+  width: 0.8rem;
+  height: 0.8rem;
+  margin-right: 0.3rem;
+  border-radius: 0.15rem;
+}
+
+.kind-input { background: var(--kind-input); }
+.kind-cache-write { background: var(--kind-cache-write); }
+.kind-cache-read { background: var(--kind-cache-read); }
+.kind-output { background: var(--kind-output); }
+.kind-web-search { background: var(--kind-web-search); }
+.kind-other { background: var(--kind-other); }
 
 .hidden {
   position: absolute;

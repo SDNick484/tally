@@ -67,16 +67,38 @@ def test_apps(report):
         APP_ALIASES="cookbooks-ask=cookbooks, Logwatch=other",
     )
     assert data["by_app"] == [
-        {"name": "cookbooks", "usd": "0.05", "micro_usd": 50_000, "requests": 5, "share": 0.5},
+        {
+            "name": "cookbooks",
+            "usd": "0.05",
+            "micro_usd": 50_000,
+            "requests": 5,
+            "share": 0.5,
+            "kinds": [],
+        },
         {
             "name": "apikey_test_unknown",
             "usd": "0.04",
             "micro_usd": 40_000,
             "requests": 1,
             "share": 0.4,
+            "kinds": [],
         },
-        {"name": "logwatch", "usd": "0.01", "micro_usd": 10_000, "requests": 1, "share": 0.1},
-        {"name": "unattributed", "usd": "0.00", "micro_usd": 0, "requests": 0, "share": 0.0},
+        {
+            "name": "logwatch",
+            "usd": "0.01",
+            "micro_usd": 10_000,
+            "requests": 1,
+            "share": 0.1,
+            "kinds": [],
+        },
+        {
+            "name": "unattributed",
+            "usd": "0.00",
+            "micro_usd": 0,
+            "requests": 0,
+            "share": 0.0,
+            "kinds": [],
+        },
     ]
 
 

@@ -99,6 +99,9 @@ def register(app: Flask, settings: Settings, report: Callable[[str], dict]) -> N
             return {"content": [{"type": "text", "text": text}], "isError": True}
         for group in data["by_app"] + data["by_model"]:
             group["name"] = printable(group["name"])
+        for group in data["by_app"]:
+            for entry in group["kinds"]:
+                entry["kind"] = printable(entry["kind"])
         return {
             "content": [{"type": "text", "text": as_text(data, settings.tz, period)}],
             "structuredContent": data,

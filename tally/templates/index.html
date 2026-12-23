@@ -110,6 +110,34 @@ data is: {{ cycle.pace }} percent.</p>{% endif %}
 <p class="muted">Unattributed is usage with no API key, such as the Console playground.</p>
 {% endcall %}
 
+{# What each app's money was spent on. #}
+<section class="card">
+<h2>What the money buys</h2>
+<p class="muted">Shares of money by kind, from complete UTC days before today, so they can
+differ slightly from the amounts above.</p>
+{% if legend %}
+<ul class="legend">
+{% for entry in legend %}<li><span class="swatch kind-{{ entry.css }}" aria-hidden="true"></span>
+{{ entry.label }}</li>
+{% endfor %}
+</ul>
+{% endif %}
+{% for app in breakdown %}
+<h3>{% if app.raw %}<code>{{ app.name }}</code>{% else %}{{ app.name }}{% endif %}</h3>
+{% if app.parts %}
+<div class="stack" aria-hidden="true">
+{% for part in app.parts if part.width %}<div class="w-{{ part.width }} kind-{{ part.css }}"></div>
+{% endfor %}
+</div>
+<p class="muted">{% for part in app.parts %}{{ part.label }} {{ part.percent }}{{ ", " if not loop.last }}{% endfor %}</p>
+{% else %}
+<p class="muted">No breakdown yet.</p>
+{% endif %}
+{% else %}
+<p class="muted">No breakdown yet.</p>
+{% endfor %}
+</section>
+
 {# By model. #}
 {{ group_table("By model", "Model", by_model) }}
 

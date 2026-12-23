@@ -1,9 +1,9 @@
 """The only code that uses the Anthropic Admin key.
 
-The key can manage the whole organization, so this module offers exactly two reads,
-``list_api_keys`` and ``cost_rows``, and nothing that takes a path or a method. Keep it
-that way. The key goes into one request header and nowhere else: not into a log record,
-an exception, or a return value.
+The key can manage the whole organization, so this module offers exactly three reads,
+``list_api_keys``, ``cost_rows``, and ``cost_breakdown_rows``, all of them ``GET``, and
+nothing that takes a path or a method. Keep it that way. The key goes into one
+request header and nowhere else: not into a log record, an exception, or a return value.
 """
 
 import http.client
@@ -12,16 +12,26 @@ import logging
 import time
 import urllib.error
 import urllib.request
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import ROUND_HALF_EVEN, Decimal
 from urllib.parse import urlencode
 
 from . import __version__
-from .cycle import from_text, to_text
+from .cycle import floor_day, from_text, to_text
 from .settings import Settings
 
-__all__ = ["AdminApiError", "ApiKey", "CostRow", "CostSpan", "cost_rows", "list_api_keys"]
+__all__ = [
+    "AdminApiError",
+    "ApiKey",
+    "CostRow",
+    "CostSpan",
+    "KindRow",
+    "cost_breakdown_rows",
+    "cost_rows",
+    "list_api_keys",
+]
 
 log = logging.getLogger(__name__)
 
@@ -33,6 +43,20 @@ TIMEOUT_SECONDS = 30
 
 _API_KEYS_PATH = "/v1/organizations/api_keys"
 _COST_PATH = "/v1/organizations/analytics/cost"
+
+# What each cost read asks for, besides the range.
+_HOURLY = (
+    ("time_bucket_width", "1h"),
+    ("group_by[]", "api_key_id"),
+    ("group_by[]", "model"),
+)
+_DAILY_BY_KIND = (
+    ("time_bucket_width", "1d"),
+    ("group_by[]", "api_key_id"),
+    ("group_by[]", "model"),
+    ("group_by[]", "cost_type"),
+    ("group_by[]", "token_type"),
+)
 
 _sleep = time.sleep
 
@@ -71,6 +95,26 @@ class CostRow:
     list_micro_usd: int
     requests: int
 
+    @property
+    def bucket(self) -> str:
+        """The start of the row's time bucket."""
+        return self.hour
+
+
+@dataclass(frozen=True)
+class KindRow:
+    """One UTC day's cost of one kind: the token type, or else the cost type."""
+
+    day: str
+    api_key_id: str
+    model: str
+    kind: str
+    micro_usd: int
+
+    @property
+    def bucket(self) -> str:
+        return f"{self.day}T00:00:00Z"
+
 
 @dataclass(frozen=True)
 class CostSpan:
@@ -79,7 +123,7 @@ class CostSpan:
 
     starting_at: datetime
     ending_at: datetime
-    rows: tuple[CostRow, ...]
+    rows: tuple[CostRow, ...] | tuple[KindRow, ...]
     data_refreshed_at: datetime | None
 
 
@@ -106,18 +150,46 @@ def cost_rows(settings: Settings, starting_at: datetime, ending_at: datetime) ->
     A request may cover at most 31 days, and a 31-day cycle with an autumn clock change
     is an hour longer than that, so a long range becomes consecutive spans.
     """
+    return _cost_spans(settings, starting_at, ending_at, _HOURLY, _cost_row)
+
+
+def cost_breakdown_rows(
+    settings: Settings, starting_at: datetime, ending_at: datetime
+) -> list[CostSpan]:
+    """Daily cost by API key, model, and kind, one span per request range.
+
+    Both ends are rounded down to a UTC day, as the API does it, and the spans carry the
+    rounded range. So a range that ends during a day does not include that day.
+    """
+    start, end = floor_day(starting_at), floor_day(ending_at)
+    return _cost_spans(settings, start, end, _DAILY_BY_KIND, _kind_row)
+
+
+def _cost_spans(
+    settings: Settings,
+    starting_at: datetime,
+    ending_at: datetime,
+    query: tuple[tuple[str, str], ...],
+    parse: Callable[[dict], CostRow | KindRow],
+) -> list[CostSpan]:
     spans = []
     while starting_at < ending_at:
         span_end = min(starting_at + MAX_SPAN, ending_at)
-        spans.append(_cost_span(settings, starting_at, span_end))
+        spans.append(_cost_span(settings, starting_at, span_end, query, parse))
         starting_at = span_end
     return spans
 
 
-def _cost_span(settings: Settings, starting_at: datetime, ending_at: datetime) -> CostSpan:
+def _cost_span(
+    settings: Settings,
+    starting_at: datetime,
+    ending_at: datetime,
+    query: tuple[tuple[str, str], ...],
+    parse: Callable[[dict], CostRow | KindRow],
+) -> CostSpan:
     for _ in range(MAX_RESTARTS + 1):
         try:
-            return _cost_pages(settings, starting_at, ending_at)
+            return _cost_pages(settings, starting_at, ending_at, query, parse)
         except _StaleCursor:
             log.info("cost data was refreshed while it was being read; reading it again")
     raise AdminApiError(
@@ -125,17 +197,21 @@ def _cost_span(settings: Settings, starting_at: datetime, ending_at: datetime) -
     )
 
 
-def _cost_pages(settings: Settings, starting_at: datetime, ending_at: datetime) -> CostSpan:
+def _cost_pages(
+    settings: Settings,
+    starting_at: datetime,
+    ending_at: datetime,
+    query: tuple[tuple[str, str], ...],
+    parse: Callable[[dict], CostRow | KindRow],
+) -> CostSpan:
     params = [
         ("starting_at", to_text(starting_at)),
         ("ending_at", to_text(ending_at)),
-        ("time_bucket_width", "1h"),
-        ("group_by[]", "api_key_id"),
-        ("group_by[]", "model"),
+        *query,
         ("order_by", "time"),
         ("limit", str(PAGE_LIMIT)),
     ]
-    rows: list[CostRow] = []
+    rows: list = []
     refreshed = cursor = None
     while True:
         page = _get(settings, _COST_PATH, params + _cursor("page", cursor))
@@ -145,7 +221,7 @@ def _cost_pages(settings: Settings, starting_at: datetime, ending_at: datetime) 
                 refreshed = page_refreshed
             elif page_refreshed != refreshed:
                 raise _StaleCursor  # pages of two exports do not add up
-            rows.extend(_cost_row(row) for row in page["data"])
+            rows.extend(parse(row) for row in page["data"])
             following = page["next_page"] if page["has_more"] else None
             refreshed_at = None if refreshed is None else from_text(refreshed)
         except (KeyError, TypeError, ValueError, ArithmeticError):
@@ -155,7 +231,7 @@ def _cost_pages(settings: Settings, starting_at: datetime, ending_at: datetime) 
         cursor = _advance(cursor, following)
 
     first, last = to_text(starting_at), to_text(ending_at)
-    if any(not first <= row.hour < last for row in rows):
+    if any(not first <= row.bucket < last for row in rows):
         raise AdminApiError("the cost report has rows outside the requested range")
     return CostSpan(starting_at, ending_at, tuple(rows), refreshed_at)
 
@@ -171,6 +247,20 @@ def _cost_row(row: dict) -> CostRow:
         micro_usd=_micro_usd(cost["amount"]),
         list_micro_usd=_micro_usd(cost["list_amount"]),
         requests=int(cost["requests"] or 0),
+    )
+
+
+def _kind_row(row: dict) -> KindRow:
+    cost, group = row["cost"], row["group"]
+    if cost["currency"] != "USD":
+        raise AdminApiError("the cost report is not in USD")
+    # ``requests`` is null on these rows, so it is not read.
+    return KindRow(
+        day=to_text(from_text(row["starting_at"]))[:10],
+        api_key_id=group["api_key_id"] or "",
+        model=group["model"] or "",
+        kind=str(group["token_type"] or group["cost_type"] or ""),
+        micro_usd=_micro_usd(cost["amount"]),
     )
 
 

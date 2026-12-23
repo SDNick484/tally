@@ -1,0 +1,16 @@
+{
+  "data": [
+    {"starting_at": "2026-11-02T00:00:00Z", "ending_at": "2026-11-03T00:00:00Z", "group": {"api_key_id": "apikey_test_alpha", "model": "claude-haiku-5-5", "cost_type": "tokens", "token_type": "uncached_input_tokens"}, "cost": {"amount": "400.000000", "list_amount": "400.000000", "currency": "USD", "requests": null}},
+    {"starting_at": "2026-11-02T00:00:00Z", "ending_at": "2026-11-03T00:00:00Z", "group": {"api_key_id": "apikey_test_alpha", "model": "claude-haiku-5-5", "cost_type": "tokens", "token_type": "cache_creation.ephemeral_5m_input_tokens"}, "cost": {"amount": "150.000000", "list_amount": "150.000000", "currency": "USD", "requests": null}},
+    {"starting_at": "2026-11-02T00:00:00Z", "ending_at": "2026-11-03T00:00:00Z", "group": {"api_key_id": "apikey_test_alpha", "model": "claude-haiku-5-5", "cost_type": "tokens", "token_type": "cache_creation.ephemeral_1h_input_tokens"}, "cost": {"amount": "50.000000", "list_amount": "50.000000", "currency": "USD", "requests": null}},
+    {"starting_at": "2026-11-02T00:00:00Z", "ending_at": "2026-11-03T00:00:00Z", "group": {"api_key_id": "apikey_test_alpha", "model": "claude-haiku-5-5", "cost_type": "tokens", "token_type": "cache_read_input_tokens"}, "cost": {"amount": "100.000000", "list_amount": "100.000000", "currency": "USD", "requests": null}},
+    {"starting_at": "2026-11-02T00:00:00Z", "ending_at": "2026-11-03T00:00:00Z", "group": {"api_key_id": "apikey_test_alpha", "model": "claude-haiku-5-5", "cost_type": "tokens", "token_type": "output_tokens"}, "cost": {"amount": "250.000000", "list_amount": "250.000000", "currency": "USD", "requests": null}},
+    {"starting_at": "2026-11-02T00:00:00Z", "ending_at": "2026-11-03T00:00:00Z", "group": {"api_key_id": "apikey_test_alpha", "model": "claude-haiku-5-5", "cost_type": "web_search", "token_type": null}, "cost": {"amount": "50.000000", "list_amount": "50.000000", "currency": "USD", "requests": null}},
+    {"starting_at": "2026-11-02T00:00:00Z", "ending_at": "2026-11-03T00:00:00Z", "group": {"api_key_id": "apikey_test_alpha", "model": null, "cost_type": "code_execution", "token_type": null}, "cost": {"amount": "12.345678", "list_amount": "12.345678", "currency": "USD", "requests": null}},
+    {"starting_at": "2026-11-02T00:00:00Z", "ending_at": "2026-11-03T00:00:00Z", "group": {"api_key_id": null, "model": "claude-haiku-5-5", "cost_type": "session_usage", "token_type": null}, "cost": {"amount": "1.000000", "list_amount": "1.000000", "currency": "USD", "requests": null}},
+    {"starting_at": "2026-11-01T00:00:00Z", "ending_at": "2026-11-02T00:00:00Z", "group": {"api_key_id": "apikey_test_beta", "model": "claude-haiku-5-5", "cost_type": "something_new", "token_type": null}, "cost": {"amount": "7.000000", "list_amount": "7.000000", "currency": "USD", "requests": null}}
+  ],
+  "data_refreshed_at": "2026-11-03T04:02:11Z",
+  "has_more": false,
+  "next_page": null
+}

@@ -46,6 +46,12 @@ def floor_hour(moment: datetime) -> datetime:
     return moment.astimezone(UTC).replace(minute=0, second=0, microsecond=0)
 
 
+def floor_day(moment: datetime) -> datetime:
+    """The start of the UTC day holding ``moment``, which is where the API puts the ends of
+    a range with daily buckets."""
+    return floor_hour(moment).replace(hour=0)
+
+
 def to_text(moment: datetime) -> str:
     """The one UTC format used in storage and requests, so text order is time order."""
     return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
