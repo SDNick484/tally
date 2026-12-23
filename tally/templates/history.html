@@ -8,14 +8,13 @@
 <link rel="stylesheet" href="static/app.css">
 </head>
 <body>
-<main>
+<main class="wide">
 <h1>tally <span>Claude API spend by credit cycle</span></h1>
 <p><a href="./">Back to this cycle</a></p>
 
 <section class="card">
 <h2>History</h2>
 {% if cycles %}
-<div class="scroll">
 <table class="history">
 <thead>
 <tr><th scope="col">Cycle</th><th scope="col" class="num">Spent USD</th>
@@ -28,16 +27,15 @@
 <th scope="row">{{ cycle.first_day }} to {{ cycle.last_day }}
 {% if cycle.note %}<div class="muted">{{ cycle.note }}</div>{% endif %}
 <div class="muted"><a href="api/export.csv?cycle={{ cycle.start }}">CSV</a></div></th>
-<td class="num">{{ cycle.spent }}</td>
-<td class="num">{{ cycle.credit }}</td>
-<td class="num">{{ cycle.against }}</td>
-<td class="num">{% if cycle.change is not none %}{{ cycle.change }}{% endif %}</td>
-<td>{% for app in cycle.top %}<div class="app">{% if app.raw %}<code>{{ app.name }}</code>{% else %}{{ app.name }}{% endif %} {{ app.usd }}</div>{% endfor %}</td>
+<td class="num" data-label="Spent USD">{{ cycle.spent }}</td>
+<td class="num" data-label="Current credit">{{ cycle.credit }}</td>
+<td class="num" data-label="Unused or over">{{ cycle.against }}</td>
+<td class="num" data-label="Change">{% if cycle.change is not none %}{{ cycle.change }}{% endif %}</td>
+<td data-label="Top apps">{% for app in cycle.top %}<div class="app">{% if app.raw %}<code>{{ app.name }}</code>{% else %}{{ app.name }}{% endif %} {{ app.usd }}</div>{% endfor %}</td>
 </tr>
 {% endfor %}
 </tbody>
 </table>
-</div>
 <p class="muted">The current credit column is today's <code>CREDIT_USD</code> for every cycle.
 The credit may have been different in the past, and tally does not know what it was.</p>
 <p class="muted">Cycles older than the first stored spend are not listed. A later cycle with no
