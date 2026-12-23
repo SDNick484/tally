@@ -213,7 +213,7 @@ def test_version_2_database_is_upgraded(make_settings, monkeypatch):
         with db.connect(path) as conn:
             db.log_sync(conn, NOW, NOW)
     with db.connect(path) as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 3
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == len(db.MIGRATIONS)
         assert conn.execute("SELECT count(*) FROM cost_daily_kind").fetchone()[0] == 0
         assert conn.execute("SELECT count(*) FROM sync_log").fetchone()[0] == 1
 

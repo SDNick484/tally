@@ -46,6 +46,7 @@ MCP_TOKEN||Bearer tokens for the MCP endpoint, comma-separated. Empty turns it o
 ALERT_THRESHOLDS|50,80,100|Percentages of the credit that raise an alert, comma-separated.
 ANOMALY_MULTIPLE|3|An app is flagged above this many times its median day.
 ANOMALY_MIN_USD|1.00|A day under this many USD is never flagged.
+ALERT_NEW_USAGE|1|Alerts for new keys, new models, and spend on inactive keys: 1 on, 0 off.
 HA_URL||Home Assistant for notifications, such as http://homeassistant.example:8123.
 HA_TOKEN||Home Assistant long-lived access token.
 HA_NOTIFY_SERVICE||Notify service without "notify.", such as mobile_app_phone.

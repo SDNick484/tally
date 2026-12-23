@@ -146,7 +146,9 @@ def test_backfill_leaves_stale_and_alerts_alone(api, live):
         assert summary(conn, settings, NOW)["stale"] is True
     assert stored(settings, "alerts", "key") == []
     assert sync.run(settings, NOW) == 0
-    assert stored(settings, "alerts", "key") == []
+    # The key and its model are remembered, and nothing is raised or queued.
+    assert all(key.startswith("new_") for key in stored(settings, "alerts", "key"))
+    assert stored(settings, "outbox", "alert_key") == []
 
 
 @pytest.mark.parametrize(

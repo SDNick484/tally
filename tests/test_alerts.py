@@ -38,7 +38,8 @@ class Ledger:
 
     def keys(self, now=NOW):
         """The keys that are new, and those among them that are sent."""
-        found = self.record(now)
+        # Every new key and model is recorded too: test_new_usage.py is about those.
+        found = [a for a in self.record(now) if not a.key.startswith("new_")]
         return [a.key for a in found], [a.key for a in found if a.send]
 
     def count(self, table):
@@ -83,7 +84,7 @@ def test_crossing_two_thresholds_sends_the_highest(ledger):
         ["threshold:2026-11-01:50", "threshold:2026-11-01:80"],
         ["threshold:2026-11-01:80"],
     )
-    assert book.count("alerts") == 2
+    assert book.count("alerts WHERE key LIKE 'threshold:%'") == 2
     assert book.count("outbox") == 1
     (listed,) = summary(book.conn, book.settings, NOW)["alerts"]
     assert listed == {
@@ -366,7 +367,10 @@ def test_version_1_database_is_upgraded(make_settings, monkeypatch):
     with monkeypatch.context() as patch:
         patch.setattr(db, "MIGRATIONS", db.MIGRATIONS[:1])
         with db.connect(path) as conn:
-            db.save_api_keys(conn, KEYS, NOW)
+            conn.executemany(  # as the first schema had it
+                "INSERT INTO api_keys VALUES (?, ?, ?, '2026-11-20T12:00:00Z')",
+                [(key.id, key.name, key.status) for key in KEYS],
+            )
             db.log_sync(conn, NOW, NOW)
             conn.execute("INSERT INTO cost_hourly VALUES ('2026-11-02T00:00:00Z','','m',5,5,1)")
     with db.connect(path) as conn:

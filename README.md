@@ -127,6 +127,7 @@ the default. Run `rc-service tally restart` after a change.
 | `ALERT_THRESHOLDS` | `50,80,100` | Percentages of `CREDIT_USD` that raise an alert, comma-separated, each from 1 to 1000. |
 | `ANOMALY_MULTIPLE` | `3` | An app is flagged above this many times its median day. From 1 to 1000. |
 | `ANOMALY_MIN_USD` | `1.00` | A day on which an app spent less than this is never flagged. |
+| `ALERT_NEW_USAGE` | `1` | `0` turns off the alerts for [new keys, new models, and spend on inactive keys](#alerts). Only `1` and `0` are accepted. |
 | `HA_URL` | none | Home Assistant, such as `http://homeassistant.example:8123`. |
 | `HA_TOKEN` | none | A Home Assistant [long-lived access token](#setting-up-home-assistant). |
 | `HA_NOTIFY_SERVICE` | none | The notify service without `notify.`, such as `mobile_app_phone`. |
@@ -289,7 +290,7 @@ A request from a browser page is refused unless its `Origin` is `claude.ai`,
 
 ## Alerts
 
-After each hourly sync, successful or not, tally checks five rules. Each alert
+After each hourly sync, successful or not, tally checks eight rules. Each alert
 is raised once, and nothing but a notification ever happens: tally does not
 disable a key, change a limit, or stop an app.
 
@@ -306,6 +307,28 @@ disable a key, change a limit, or stop an app.
 - **App budget:** an app reached 80 or 100 percent of its
   [soft budget](#soft-budgets) in this cycle (if one sync crosses both, only the
   100 percent one is sent).
+- **New key:** an API key has cost for the first time. Several keys found by the
+  same sync come as one notification.
+- **New model:** an app (after `APP_ALIASES`), `unattributed` included, has cost
+  on a model it has not used before. An app's first models are not news, and
+  when only new keys use the model, their new key alert speaks for it.
+- **Inactive key:** a key that is `inactive` or `archived` has cost in an hour
+  at least 24 hours after tally first saw it in that status, once per key per
+  cycle.
+
+The last three look only at cost from the last 7 days, and `ALERT_NEW_USAGE=0`
+turns them off. New key and new model also stay quiet for spend that starts less
+than 7 days after the oldest cost in the ledger, so a new install or an upgrade
+does not announce everything it already had, and neither does a backfill. What
+they do not send, while turned off too, is still remembered and is not sent
+later. A key or an app renamed within 7 days of its first cost can be announced
+under the new app name. Tally knows when it first saw a status, not when the
+status was set, so after an upgrade that time starts at the first sync.
+
+If you replace a shared key with one key per app, expect a new key alert for
+them: one for those that the first sync with their spend finds, and one more for
+each later sync that finds others. Set `ALERT_NEW_USAGE='0'` for the move to avoid
+it, and set it back once each new key has spent.
 
 A threshold that has been sent stays sent for that cycle, even if you raise
 `CREDIT_USD` afterwards. A day is judged once Anthropic's data reaches 6 hours
@@ -328,6 +351,9 @@ least once: a notification can arrive twice if the sync is killed while sending.
 | App budget at 80 or 100 percent | The app is using more of the shared credit than you meant it to. Check its model setting and how often it runs, or raise its budget. Nothing stops it. |
 | Projection | There is still time: lower the usage of the biggest apps, or accept that the credit ends before the cycle does. |
 | Unusual spend | Check that app for a loop, a retry storm, or a wrong model setting. If its key may have leaked, disable it in the Console. |
+| New key | Check that you created it and know which app uses it. If it is misnamed, rename it in the Console or set `APP_ALIASES`. If you do not know it, disable it in the Console. |
+| New model | Check the app's model setting. If the change was not intended, set it back: a different model can multiply the cost of each request. |
+| Inactive key | Something is still using the key, or the key was turned on for a while between two syncs. Check its status and usage in the Console, and archive it if it should not work. |
 | Stale sync | Read `/var/log/tally.log`. The usual cause is an expired Admin key: [rotate it](#the-admin-key). |
 | Recovered | Nothing. The figures are current again. |
 
