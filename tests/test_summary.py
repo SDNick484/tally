@@ -73,6 +73,9 @@ def test_apps(report):
             "micro_usd": 50_000,
             "requests": 5,
             "share": 0.5,
+            "budget_usd": None,
+            "budget_micro_usd": None,
+            "budget_used": None,
             "kinds": [],
         },
         {
@@ -81,6 +84,9 @@ def test_apps(report):
             "micro_usd": 40_000,
             "requests": 1,
             "share": 0.4,
+            "budget_usd": None,
+            "budget_micro_usd": None,
+            "budget_used": None,
             "kinds": [],
         },
         {
@@ -89,6 +95,9 @@ def test_apps(report):
             "micro_usd": 10_000,
             "requests": 1,
             "share": 0.1,
+            "budget_usd": None,
+            "budget_micro_usd": None,
+            "budget_used": None,
             "kinds": [],
         },
         {
@@ -97,6 +106,9 @@ def test_apps(report):
             "micro_usd": 0,
             "requests": 0,
             "share": 0.0,
+            "budget_usd": None,
+            "budget_micro_usd": None,
+            "budget_used": None,
             "kinds": [],
         },
     ]

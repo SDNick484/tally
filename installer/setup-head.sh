@@ -35,6 +35,7 @@ CREDIT_USD|100|The monthly API credit, in USD.
 CYCLE_DAY|1|Day of the month the credit renews, 1 to 31.
 TZ|UTC|Time zone that days and cycles start in, such as America/New_York.
 APP_ALIASES||Merges keys into one app: comma-separated key-name=app pairs.
+APP_BUDGETS||Soft budget per app and credit cycle: comma-separated app=usd pairs.
 CF_TEAM_DOMAIN||Cloudflare Access team domain, such as example.cloudflareaccess.com.
 CF_AUD||Audience tag of the Cloudflare Access application.
 ALLOWED_EMAILS||Comma-separated emails allowed through Access. Empty allows all that Access lets in.

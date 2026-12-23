@@ -116,6 +116,7 @@ the default. Run `rc-service tally restart` after a change.
 | `CYCLE_DAY` | `1` | Day of the month the credit renews, 1 to 31. In a shorter month, the last day. |
 | `TZ` | `UTC` | Time zone in which days and cycles start, such as `America/New_York`. |
 | `APP_ALIASES` | none | Merges keys into one app: comma-separated `key-name=app` pairs, such as `cookbooks-ask=cookbooks`. Matching is exact and case-sensitive. |
+| `APP_BUDGETS` | none | [Soft budgets](#soft-budgets) per credit cycle: comma-separated `app=usd` pairs, such as `cookbooks=30,woodshed=15`. |
 | `CF_TEAM_DOMAIN` | none | Cloudflare Access team domain, such as `example.cloudflareaccess.com`. |
 | `CF_AUD` | none | Audience tag of the Cloudflare Access application. |
 | `ALLOWED_EMAILS` | none | Comma-separated emails allowed through Access. Empty allows everyone that Access lets in. |
@@ -146,7 +147,8 @@ itself every 15 minutes. From the top:
 - **Projection**: where the cycle ends at this pace, over or under the credit.
 - **By app** and **By model**: spend, share, requests, and a bar, biggest first.
   `unattributed` is always the last row of the app table. A key ID in monospace
-  is a key with no name.
+  is a key with no name. An app with a [soft budget](#soft-budgets) also shows
+  its spend against it.
 - **What the money buys**: one stacked bar per app, split by kind, with a
   legend and the same shares as text. See
   [what each kind means](#what-the-money-buys).
@@ -204,6 +206,50 @@ and keeps the cycles already stored. A failed breakdown is reported and does not
 stop it. It records no sync and raises no alerts. It does not run while a sync is
 running, and says so.
 
+## Soft budgets
+
+The credit is shared, so one app can use up what the others need while the total
+still looks fine. `APP_BUDGETS` gives an app an amount per credit cycle:
+
+```sh
+APP_BUDGETS='cookbooks=30,woodshed=15'
+```
+
+Set it in `/etc/conf.d/tally`, and restart. The names are app names as the page
+shows them, after `APP_ALIASES`, matched exactly and case-sensitively. So with
+`APP_ALIASES='cookbooks-ask=cookbooks'`, budget `cookbooks`, not
+`cookbooks-ask`. `unattributed` can have a budget too. An amount is in USD, from
+0 to 1000000000. A budget of 0 means the app should spend nothing: any spend is
+over it. A malformed, negative, or repeated entry stops tally from starting, and
+the message names the entry. A name that contains a comma cannot be given a
+budget.
+
+- The page shows each budget under the app's name, as spent of budget with a
+  percentage (rounded down, and left out for a budget of 0). At 80 percent the
+  row's bar turns the warning colour, and at 100 percent the alert colour, with a
+  line of text that says the same. The bar's length is still the app's share of
+  all spend, not of its budget.
+- An app with a budget is listed even before it has spent anything.
+- [Alerts](#alerts) are raised at 80 and 100 percent, once each per cycle. Once
+  raised, one stays raised for that cycle, even if you change the budget.
+- In `/api/summary` and the MCP tool, each entry of `by_app` has `budget_usd`,
+  `budget_micro_usd`, and `budget_used` (a fraction of 1, so 1.2 is 20 percent
+  over). All three are null without a budget, and `budget_used` is also null for
+  a budget of 0. The previous cycle is measured against today's budgets, as it
+  is against today's `CREDIT_USD`. The MCP tool's text names the apps that are
+  over theirs.
+- The budgets may add up to more than the credit. The page says so, and nothing
+  else happens.
+
+**A soft budget does not stop anything.** Tally only reports and notifies: it
+never disables a key or changes a limit, and its figures are hours late. For a
+hard cap, put the app's key in its own workspace, and set that workspace's
+monthly spend limit on the
+[Spend limits](https://platform.claude.com/spending/spend-limits) page of the
+Claude Console. Anthropic applies it whether tally is running or not. Its month
+need not line up with your credit cycle. See
+[workspaces](https://platform.claude.com/docs/en/manage-claude/workspaces#setting-workspace-limits).
+
 ## Asking from Claude
 
 `POST /mcp` is a read-only MCP server (Streamable HTTP, stateless, JSON answers)
@@ -243,7 +289,7 @@ A request from a browser page is refused unless its `Origin` is `claude.ai`,
 
 ## Alerts
 
-After each hourly sync, successful or not, tally checks four rules. Each alert
+After each hourly sync, successful or not, tally checks five rules. Each alert
 is raised once, and nothing but a notification ever happens: tally does not
 disable a key, change a limit, or stop an app.
 
@@ -257,6 +303,9 @@ disable a key, change a limit, or stop an app.
   once it has 7 days of history.
 - **Stale sync:** no sync has succeeded for 24 hours, followed by one
   "recovered" notice at the next success.
+- **App budget:** an app reached 80 or 100 percent of its
+  [soft budget](#soft-budgets) in this cycle (if one sync crosses both, only the
+  100 percent one is sent).
 
 A threshold that has been sent stays sent for that cycle, even if you raise
 `CREDIT_USD` afterwards. A day is judged once Anthropic's data reaches 6 hours
@@ -276,6 +325,7 @@ least once: a notification can arrive twice if the sync is killed while sending.
 |---|---|
 | Threshold at 50 or 80 percent | Look at the page's **By app** table. If an app is spending more than you expect, check its model setting and how often it runs. |
 | Threshold at 100 percent | Requests may now be failing for every app. Check the Billing page, and stop or reconfigure the apps that can wait. |
+| App budget at 80 or 100 percent | The app is using more of the shared credit than you meant it to. Check its model setting and how often it runs, or raise its budget. Nothing stops it. |
 | Projection | There is still time: lower the usage of the biggest apps, or accept that the credit ends before the cycle does. |
 | Unusual spend | Check that app for a loop, a retry storm, or a wrong model setting. If its key may have leaked, disable it in the Console. |
 | Stale sync | Read `/var/log/tally.log`. The usual cause is an expired Admin key: [rotate it](#the-admin-key). |

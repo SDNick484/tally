@@ -11,7 +11,7 @@ from flask import render_template
 
 from .cycle import from_text
 from .settings import Settings
-from .summary import UNATTRIBUTED, shares, usd
+from .summary import BUDGET_PERCENTS, UNATTRIBUTED, reached, shares, usd
 
 WARN_PERCENT = 80
 SHOWN_ALERTS = 5
@@ -49,6 +49,7 @@ def render(data: dict, settings: Settings, now: datetime, raw_ids: Set[str]) -> 
         projection=_projection(data),
         by_app=_groups(data["by_app"], raw_ids, last=UNATTRIBUTED),
         by_model=_groups(data["by_model"], frozenset()),
+        budgets_over_credit=_budgets_over_credit(data, settings),
         **_breakdown(data["by_app"], raw_ids),
         by_day=_days(data["by_day"]),
         freshness=_freshness(data, settings, now),
@@ -136,10 +137,38 @@ def _groups(groups: list[dict], raw_ids: Set[str], last: str | None = None) -> l
             "percent": f"{group['share']:.1%}",
             "width": _width(group["micro_usd"], total),
             "raw": group["name"] in raw_ids,
+            "budget": _budget(group),
         }
         # sorted() is stable: the order by spend stays, and `last` moves to the end.
         for group in sorted(groups, key=lambda group: group["name"] == last)
     ]
+
+
+def _budget(group: dict) -> dict | None:
+    """What a row says about its soft budget, or None when it has none."""
+    budget = group.get("budget_micro_usd")
+    if budget is None:
+        return None
+    spent = group["micro_usd"]
+    warn_at, alert_at = BUDGET_PERCENTS
+    text = f"{group['usd']} of {group['budget_usd']} budget"
+    if budget:
+        # Rounded down, so that it never shows a level that has not been reached.
+        text += f", {spent * 100 // budget}%"
+    level, note = "", None
+    if reached(spent, budget, alert_at):
+        words = "over budget" if spent > budget else "budget reached"
+        level, note = "alert", f"Alert: {words}."
+    elif reached(spent, budget, warn_at):
+        level, note = "warning", "Warning: near budget."
+    return {"text": text, "level": level, "note": note}
+
+
+def _budgets_over_credit(data: dict, settings: Settings) -> str | None:
+    total = sum(settings.app_budgets.values())
+    if total <= data["credit_micro_usd"]:
+        return None
+    return f"The budgets add up to {usd(total)} USD, more than the {data['credit_usd']} USD credit."
 
 
 def _breakdown(groups: list[dict], raw_ids: Set[str]) -> dict:
