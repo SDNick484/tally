@@ -1,0 +1,155 @@
+"""Settings, read from the environment.
+
+On a host they live in /etc/conf.d/tally. Adding one means a field and a line in
+``from_env`` here, a row in the README's table, and a line in ``settings_table``
+in installer/setup-head.sh; a test fails when the three disagree.
+"""
+
+import ipaddress
+import os
+import re
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from datetime import UTC, tzinfo
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
+from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo
+
+DEFAULT_LAN_CIDRS = "127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12"
+MICRO_PER_USD = 1_000_000
+
+
+class SettingsError(ValueError):
+    """A setting has a value tally cannot use. The message never holds a secret."""
+
+
+@dataclass(frozen=True)
+class Settings:
+    port: int
+    bind: str
+    data_dir: Path
+    admin_key: str = field(repr=False)
+    base_url: str
+    credit_micro_usd: int
+    cycle_day: int
+    tz: tzinfo
+    app_aliases: Mapping[str, str]
+    cf_team_domain: str
+    cf_aud: str
+    allowed_emails: frozenset[str]
+    lan_cidrs: tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...]
+    lan_hosts: frozenset[str]
+    api_token: str = field(repr=False)
+
+    @property
+    def configured(self) -> bool:
+        return bool(self.admin_key)
+
+    @property
+    def db_path(self) -> Path:
+        return self.data_dir / "tally.db"
+
+    @classmethod
+    def from_env(cls, env: Mapping[str, str] | None = None) -> "Settings":
+        env = os.environ if env is None else env
+
+        def get(name: str, default: str = "") -> str:
+            # Set but empty means the default, as in a conf.d file.
+            return (env.get(name) or "").strip() or default
+
+        return cls(
+            port=_integer("PORT", get("PORT", "8795"), 1, 65535),
+            bind=get("BIND", "0.0.0.0"),
+            data_dir=Path(get("DATA_DIR", "/var/lib/tally")),
+            admin_key=_secret("ANTHROPIC_ADMIN_KEY", get("ANTHROPIC_ADMIN_KEY")),
+            base_url=_base_url(get("ANTHROPIC_BASE_URL", "https://api.anthropic.com")),
+            credit_micro_usd=_micro_usd("CREDIT_USD", get("CREDIT_USD", "100")),
+            cycle_day=_integer("CYCLE_DAY", get("CYCLE_DAY", "1"), 1, 31),
+            tz=_timezone(get("TZ", "UTC")),
+            app_aliases=_aliases(get("APP_ALIASES")),
+            cf_team_domain=_hostname("CF_TEAM_DOMAIN", get("CF_TEAM_DOMAIN")),
+            cf_aud=get("CF_AUD"),
+            allowed_emails=frozenset(_items("ALLOWED_EMAILS", get("ALLOWED_EMAILS").lower())),
+            lan_cidrs=_networks(get("LAN_CIDRS", DEFAULT_LAN_CIDRS)),
+            lan_hosts=frozenset(_items("LAN_HOSTS", get("LAN_HOSTS").lower())),
+            api_token=_secret("API_TOKEN", get("API_TOKEN")),
+        )
+
+
+def _integer(name: str, text: str, low: int, high: int) -> int:
+    try:
+        value = int(text)
+    except ValueError:
+        value = low - 1
+    if not low <= value <= high:
+        raise SettingsError(f"{name} must be a whole number from {low} to {high}")
+    return value
+
+
+def _micro_usd(name: str, text: str) -> int:
+    try:
+        value = Decimal(text)
+    except InvalidOperation:
+        value = Decimal(-1)
+    if not value.is_finite() or value < 0:
+        raise SettingsError(f"{name} must be an amount in USD, such as 100 or 12.50")
+    return int(value * MICRO_PER_USD)
+
+
+def _secret(name: str, text: str) -> str:
+    # http.client quotes a header value it rejects, so a malformed key has to be
+    # caught here, where the message can leave it out.
+    if text and not re.fullmatch(r"[\x21-\x7e]+", text):
+        raise SettingsError(f"{name} contains spaces or characters that are not plain ASCII")
+    return text
+
+
+def _base_url(text: str) -> str:
+    parts = urlsplit(text)
+    loopback = parts.hostname in ("127.0.0.1", "localhost", "::1")
+    if not parts.hostname or not (parts.scheme == "https" or (parts.scheme == "http" and loopback)):
+        raise SettingsError("ANTHROPIC_BASE_URL must be an https URL")
+    return text.rstrip("/")
+
+
+def _timezone(text: str) -> tzinfo:
+    if text == "UTC":
+        return UTC  # works on a host without tzdata
+    try:
+        return ZoneInfo(text)
+    except (OSError, ValueError, KeyError):
+        raise SettingsError(
+            "TZ must be a time zone name such as America/New_York (is tzdata installed?)"
+        ) from None
+
+
+def _items(name: str, text: str) -> list[str]:
+    items = [item.strip() for item in text.split(",") if item.strip()]
+    if text and not items:
+        # Reading "," as unset would turn a restriction off.
+        raise SettingsError(f"{name} is set but lists nothing")
+    return items
+
+
+def _aliases(text: str) -> dict[str, str]:
+    aliases = {}
+    for item in _items("APP_ALIASES", text):
+        key_name, _, app = item.rpartition("=")
+        if not key_name.strip() or not app.strip():
+            raise SettingsError("APP_ALIASES must be comma-separated key-name=app pairs")
+        aliases[key_name.strip()] = app.strip()
+    return aliases
+
+
+def _hostname(name: str, text: str) -> str:
+    if text and not re.fullmatch(r"[A-Za-z0-9.-]+", text):
+        raise SettingsError(f"{name} must be a bare hostname, without https:// or a path")
+    return text.lower()
+
+
+def _networks(text: str) -> tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...]:
+    try:
+        return tuple(ipaddress.ip_network(item) for item in _items("LAN_CIDRS", text))
+    except ValueError as exc:
+        raise SettingsError(f"LAN_CIDRS: {exc}") from None

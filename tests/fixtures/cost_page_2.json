@@ -1,0 +1,19 @@
+{
+  "data": [
+    {
+      "starting_at": "2026-11-01T09:00:00Z",
+      "ending_at": "2026-11-01T10:00:00Z",
+      "group": {"api_key_id": null, "model": "claude-opus-5-5"},
+      "cost": {"amount": "250.000000", "list_amount": "250.000000", "currency": "USD", "requests": 2}
+    },
+    {
+      "starting_at": "2026-11-01T09:00:00Z",
+      "ending_at": "2026-11-01T10:00:00Z",
+      "group": {"api_key_id": "apikey_test_beta", "model": null},
+      "cost": {"amount": "5.000000", "list_amount": "5.000000", "currency": "USD", "requests": null}
+    }
+  ],
+  "data_refreshed_at": "2026-11-03T04:02:11Z",
+  "has_more": false,
+  "next_page": null
+}

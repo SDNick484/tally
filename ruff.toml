@@ -1,0 +1,8 @@
+# Keep this at the oldest supported Python: newer targets let the formatter
+# emit syntax that older interpreters reject.
+target-version = "py312"
+line-length = 100
+extend-exclude = [".queue"]
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP"]

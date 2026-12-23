@@ -1,0 +1,19 @@
+{
+  "data": [
+    {
+      "starting_at": "2026-11-02T10:00:00Z",
+      "ending_at": "2026-11-02T11:00:00Z",
+      "group": {"api_key_id": "apikey_test_beta", "model": "claude-sonnet-5-5"},
+      "cost": {"amount": "41280.000000", "list_amount": "51600.000000", "currency": "USD", "requests": 128}
+    },
+    {
+      "starting_at": "2026-11-02T10:00:00Z",
+      "ending_at": "2026-11-02T11:00:00Z",
+      "group": {"api_key_id": "apikey_test_alpha", "model": "claude-haiku-5-5"},
+      "cost": {"amount": "12.345678", "list_amount": "12.345678", "currency": "USD", "requests": 3}
+    }
+  ],
+  "data_refreshed_at": "2026-11-03T04:02:11Z",
+  "has_more": true,
+  "next_page": "cursor-two"
+}
