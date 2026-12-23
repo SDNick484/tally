@@ -116,7 +116,7 @@ the default. Run `rc-service tally restart` after a change.
 | `CF_TEAM_DOMAIN` | none | Cloudflare Access team domain, such as `example.cloudflareaccess.com`. |
 | `CF_AUD` | none | Audience tag of the Cloudflare Access application. |
 | `ALLOWED_EMAILS` | none | Comma-separated emails allowed through Access. Empty allows everyone that Access lets in. |
-| `LAN_CIDRS` | loopback, `10.0.0.0/8`, and `172.16.0.0/12` | Comma-separated networks that need no login. The third RFC 1918 range, the /16 that most home routers use, is not in the default: add your own network if it is in that range. |
+| `LAN_CIDRS` | loopback and the three RFC 1918 ranges | Comma-separated networks that need no login. Narrow it to your own network if you like. |
 | `LAN_HOSTS` | none | Comma-separated local hostnames that LAN devices may use for tally. IP addresses and `localhost` always work. |
 | `API_TOKEN` | none | Bearer token for scripts. Empty turns token access off. |
 

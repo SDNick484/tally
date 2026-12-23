@@ -11,8 +11,8 @@ any tracked file, commit message, branch name, issue, or pull request:
 - No personal names. Use Alex and Sam. The author's name appears in `LICENSE` and
   the author field of `pyproject.toml` only.
 - No real hostnames, LAN addresses, or email addresses. Use `example.com`,
-  `alex@example.com`, and 192.0.2.0/24. The `LAN_CIDRS` default leaves
-  out the RFC 1918 /16, because the owner's pre-commit check rejects its prefix.
+  `alex@example.com`, and 192.0.2.0/24. The
+  whole RFC 1918 blocks in the `LAN_CIDRS` default are the one exception.
 - No keys, tokens, key IDs, audience tags, or real spend figures. Made-up key IDs
   look like `apikey_test_alpha`.
 
