@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta http-equiv="refresh" content="900">
+<title>tally</title>
+<link rel="stylesheet" href="static/app.css">
+</head>
+<body>
+<main>
+<h1>tally <span>Claude API spend this credit cycle</span></h1>
+{% if not configured %}
+
+<section class="card">
+<h2>Set up the ledger</h2>
+<p>The ledger is not configured: <code>ANTHROPIC_ADMIN_KEY</code> is not set.</p>
+<ol>
+<li>In the Claude Console, open the Admin keys page. If it offers to convert to a team
+organization, do that first, on the organization that is linked to your plan's API credit.
+Do not create a new organization.</li>
+<li>Create one API key per app, named after the app. Put each one in that app's own config,
+and then disable the old shared key.</li>
+<li>Create one Admin key, with an expiration date. This needs the admin role. The key can
+manage the whole organization.</li>
+<li>Look up the amount and the expiry date of the credit under Promotional credits on the
+Billing page. They become <code>CREDIT_USD</code> and <code>CYCLE_DAY</code>.</li>
+<li>Put them in the settings file, restart, and run the first sync:
+<pre><code>vim /etc/conf.d/tally
+rc-service tally restart
+/etc/periodic/hourly/tally-sync
+tail /var/log/tally.log</code></pre></li>
+</ol>
+</section>
+{% else %}
+
+{# Banner area: things that need attention. #}
+<div class="banners">
+{% if banner %}
+<div class="banner" role="alert">
+<p><strong>{{ banner.text }}</strong></p>
+{% if banner.error %}<p class="error">{{ banner.error }}</p>{% endif %}
+</div>
+{% endif %}
+</div>
+
+{# Cycle bar. #}
+<section class="card">
+<h2>This cycle</h2>
+<p class="headline"><strong>{{ data.spent_usd }}</strong> of {{ data.credit_usd }} USD</p>
+<div class="meter" aria-hidden="true">
+<div class="fill w-{{ cycle.width }} {{ cycle.level }}"></div>
+{% if cycle.pace is not none %}<div class="tick w-{{ cycle.pace }}"></div>{% endif %}
+</div>
+{% if cycle.note %}<p class="note {{ cycle.level }}">{{ cycle.note }}</p>{% endif %}
+<p><strong>{{ data.remaining_usd }} USD</strong> remaining</p>
+<p class="muted">{{ cycle.first_day }} to {{ cycle.last_day }}, {{ cycle.days_left }}
+{{ "day" if cycle.days_left == 1 else "days" }} left counting today</p>
+{% if cycle.pace is not none %}<p class="muted">The tick marks how far through the cycle the
+data is: {{ cycle.pace }} percent.</p>{% endif %}
+</section>
+
+{# Projection. #}
+<section class="card">
+<h2>Projection</h2>
+<p>{{ projection }}</p>
+</section>
+
+{% macro group_table(heading, label, groups) %}
+<section class="card">
+<h2>{{ heading }}</h2>
+<table>
+<thead>
+<tr><th scope="col">{{ label }}</th><th scope="col" class="num">USD</th>
+<th scope="col" class="num">Share</th><th scope="col" class="num">Requests</th></tr>
+</thead>
+<tbody>
+{% for group in groups %}
+<tr>
+<th scope="row">{% if group.raw %}<code>{{ group.name }}</code>{% else %}{{ group.name }}{% endif %}
+<div class="bar" aria-hidden="true"><div class="fill w-{{ group.width }}"></div></div></th>
+<td class="num">{{ group.usd }}</td>
+<td class="num">{{ group.percent }}</td>
+<td class="num">{{ group.requests }}</td>
+</tr>
+{% else %}
+<tr><td colspan="4" class="muted">No spend yet.</td></tr>
+{% endfor %}
+</tbody>
+</table>
+{% if caller %}{{ caller() }}{% endif %}
+</section>
+{% endmacro %}
+
+{# By app. #}
+{% call group_table("By app", "App", by_app) %}
+<p class="muted">Unattributed is usage with no API key, such as the Console playground.</p>
+{% endcall %}
+
+{# By model. #}
+{{ group_table("By model", "Model", by_model) }}
+
+{# By day. #}
+<section class="card">
+<h2>By day</h2>
+<table class="days">
+<thead>
+<tr><th scope="col">Day</th><th scope="col" class="wide"><span class="hidden">Bar</span></th>
+<th scope="col" class="num">USD</th></tr>
+</thead>
+<tbody>
+{% for day in by_day %}
+<tr>
+<th scope="row"><time datetime="{{ day.date }}">{{ day.name }}</time></th>
+<td><div class="bar" aria-hidden="true"><div class="fill w-{{ day.width }}"></div></div></td>
+<td class="num">{{ day.usd }}</td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</section>
+
+{# Freshness. #}
+<footer>
+<p>{{ freshness }}</p>
+</footer>
+{% endif %}
+</main>
+</body>
+</html>

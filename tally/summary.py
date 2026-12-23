@@ -2,9 +2,9 @@
 
 import sqlite3
 from collections import defaultdict
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta, tzinfo
 
-from .cycle import cycle_bounds, floor_hour, from_text, to_text
+from .cycle import cycle_bounds, floor_hour, from_text, previous_cycle_bounds, to_text
 from .settings import Settings
 
 UNATTRIBUTED = "unattributed"
@@ -13,10 +13,15 @@ STALE_AFTER = timedelta(hours=3)
 PROJECT_AFTER = timedelta(hours=48)
 
 
-def summary(conn: sqlite3.Connection, settings: Settings, now: datetime) -> dict:
-    """The current cycle as JSON-ready values. Each amount appears twice: ``*usd`` is a
-    string with two decimals, and ``*micro_usd`` is the exact integer."""
-    start, end = cycle_bounds(now, settings.cycle_day, settings.tz)
+def summary(
+    conn: sqlite3.Connection, settings: Settings, now: datetime, period: str = "cycle"
+) -> dict:
+    """A cycle as JSON-ready values: the current one, or with ``period="previous"`` the one
+    before it, which has no projection. Each amount appears twice: ``*usd`` is a string with
+    two decimals, and ``*micro_usd`` is the exact integer."""
+    previous = period == "previous"
+    bounds = previous_cycle_bounds if previous else cycle_bounds
+    start, end = bounds(now, settings.cycle_day, settings.tz)
     rows = conn.execute(
         """SELECT hour, api_key_id, model, micro_usd, requests FROM cost_hourly
            WHERE hour >= ? AND hour < ?""",
@@ -35,10 +40,10 @@ def summary(conn: sqlite3.Connection, settings: Settings, now: datetime) -> dict
         **_money("credit", settings.credit_micro_usd),
         **_money("spent", spent),
         **_money("remaining", settings.credit_micro_usd - spent),
-        **_money("projected", _projection(spent, start, end, refreshed_at)),
+        **_money("projected", None if previous else _projection(spent, start, end, refreshed_at)),
         "by_app": _by_app(conn, settings, rows, spent),
         "by_model": _groups(rows, lambda row: row["model"] or NO_MODEL, spent),
-        "by_day": _by_day(rows, start, now, settings),
+        "by_day": _by_day(rows, start, min(now, end - timedelta(seconds=1)), settings),
         "last_sync_at": last["finished_at"] if last else None,
         "last_sync_ok": bool(last["ok"]) if last else None,
         "last_sync_error": last["error"] if last else None,
@@ -52,6 +57,20 @@ def usd(micro: int) -> str:
     cents = (abs(micro) + 5_000) // 10_000
     sign = "-" if micro < 0 and cents else ""
     return f"{sign}{cents // 100}.{cents % 100:02d}"
+
+
+def unnamed_keys(conn: sqlite3.Connection) -> set[str]:
+    """The IDs in the ledger that have no key name, so they are shown as they are."""
+    rows = conn.execute(
+        """SELECT DISTINCT api_key_id FROM cost_hourly WHERE api_key_id != '' AND api_key_id
+           NOT IN (SELECT id FROM api_keys WHERE name IS NOT NULL AND name != '')"""
+    )
+    return {row["api_key_id"] for row in rows}
+
+
+def printable(text: str) -> str:
+    """Text from outside, on one line and without control or formatting characters."""
+    return " ".join("".join(c if c.isprintable() else " " for c in text).split())
 
 
 def _money(name: str, micro: int | None) -> dict:
@@ -109,47 +128,73 @@ def _groups(rows: list, name_of, spent: int, always: tuple[str, ...] = ()) -> li
     ]
 
 
-def _by_day(rows: list, start: datetime, now: datetime, settings: Settings) -> list[dict]:
+def _by_day(rows: list, start: datetime, last: datetime, settings: Settings) -> list[dict]:
     first = start.astimezone(settings.tz).date()
     micro = defaultdict(int)
     for row in rows:
         # In a zone with a half-hour offset, the first bucket begins just before the cycle.
         day = max(first, from_text(row["hour"]).astimezone(settings.tz).date())
         micro[day] += row["micro_usd"]
-    days = (now.astimezone(settings.tz).date() - first).days + 1
+    days = (last.astimezone(settings.tz).date() - first).days + 1
     return [
         {"date": day.isoformat(), "usd": usd(micro[day]), "micro_usd": micro[day]}
         for day in (first + timedelta(days=n) for n in range(days))
     ]
 
 
-def as_text(data: dict) -> str:
-    """The summary as plain text."""
-    lines = ["tally: Claude API spend this credit cycle", ""]
-    if not data["configured"]:
-        lines += ["The ledger is not configured: ANTHROPIC_ADMIN_KEY is not set.", ""]
-    projected = data["projected_usd"]
-    lines += [
-        f"Cycle      {data['cycle_start']} to {data['cycle_end']}",
-        f"Credit     {data['credit_usd']:>10} USD",
-        f"Spent      {data['spent_usd']:>10} USD",
-        f"Remaining  {data['remaining_usd']:>10} USD (credit setting minus spent)",
-        f"Projected  {projected:>10} USD" if projected else "Projected  not enough data yet",
+def as_text(data: dict, tz: tzinfo = UTC, period: str = "cycle") -> str:
+    """The summary as a short text block, for the MCP tool. Times are in ``tz``."""
+    title = "previous" if period == "previous" else "current"
+    last_day = from_text(data["cycle_end"]) - timedelta(seconds=1)
+    lines = [
+        f"Claude API spend, {title} credit cycle "
+        f"({data['cycle_start'][:10]} to {last_day.astimezone(tz).date()})",
     ]
-    for title, key in (("By app", "by_app"), ("By model", "by_model")):
-        lines += ["", title]
-        lines += [
-            f"  {g['usd']:>10}  {g['share']:>6.1%}  {g['requests']:>8} requests  {g['name']}"
-            for g in data[key]
-        ]
-    lines += ["", "By day"]
-    lines += [f"  {day['usd']:>10}  {day['date']}" for day in data["by_day"]]
-    lines += ["", f"Data as of  {data['data_refreshed_at'] or 'no data yet'}"]
+    if not data["configured"]:
+        lines.append("The ledger is not configured: ANTHROPIC_ADMIN_KEY is not set.")
+    lines += [
+        f"Spent {data['spent_usd']} USD of {data['credit_usd']} USD credit. "
+        f"Remaining {data['remaining_usd']} USD.",
+        _projection_line(data, period),
+    ]
+    apps = [group for group in data["by_app"] if group["name"] != UNATTRIBUTED]
+    for label, groups in (("Top apps", apps[:5]), ("Top models", data["by_model"][:3])):
+        listed = ", ".join(f"{printable(g['name'])} {g['usd']} USD" for g in groups)
+        lines.append(f"{label}: {listed or 'none'}")
+    lines.append(
+        "Unattributed (no API key): "
+        + next((g["usd"] for g in data["by_app"] if g["name"] == UNATTRIBUTED), usd(0))
+        + " USD"
+    )
+    lines.append(_freshness_line(data, tz))
+    return "\n".join(lines)
+
+
+def _projection_line(data: dict, period: str) -> str:
+    if period == "previous":
+        return "Projection: none for a finished cycle."
+    if data["projected_usd"] is None:
+        return "Projection: not enough of the cycle has passed to project."
+    over = data["projected_micro_usd"] - data["credit_micro_usd"]
+    side = "over" if over > 0 else "under"
+    return (
+        f"Projection: on pace for {data['projected_usd']} USD by {data['cycle_end'][:10]}, "
+        f"{usd(abs(over))} USD {side} the credit."
+    )
+
+
+def _freshness_line(data: dict, tz: tzinfo) -> str:
+    def local(text: str) -> str:
+        return from_text(text).astimezone(tz).isoformat(sep=" ", timespec="minutes")
+
     if data["last_sync_at"] is None:
-        lines.append("Last sync   never")
+        sync = "Last sync never."
     else:
-        outcome = "ok" if data["last_sync_ok"] else f"failed: {data['last_sync_error']}"
-        lines.append(f"Last sync   {data['last_sync_at']} {outcome}")
-    if data["stale"]:
-        lines.append("STALE: no successful sync in the last 3 hours")
-    return "\n".join(lines) + "\n"
+        outcome = "succeeded"
+        if not data["last_sync_ok"]:
+            outcome = f"failed ({printable(data['last_sync_error'] or '')})"
+        sync = f"Last sync {local(data['last_sync_at'])}, {outcome}."
+    refreshed = data["data_refreshed_at"]
+    complete = f"complete up to {local(refreshed)}" if refreshed else "not there yet"
+    stale = " STALE: no successful sync in the last 3 hours." if data["stale"] else ""
+    return f"{sync} Anthropic data is {complete}.{stale}"

@@ -66,8 +66,7 @@ def test_api_summary(client):
     assert data["configured"] is False
 
 
-def test_index_is_plain_text(client):
+def test_index_is_a_page(client):
     response = get(client, "/")
-    assert response.mimetype == "text/plain"
+    assert response.mimetype == "text/html"
     assert "not configured" in response.text
-    assert "Remaining      100.00 USD" in response.text

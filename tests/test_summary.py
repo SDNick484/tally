@@ -4,7 +4,7 @@ import pytest
 
 from tally import db
 from tally.admin_api import ApiKey, CostRow, CostSpan
-from tally.summary import as_text, summary, usd
+from tally.summary import as_text, printable, summary, usd
 
 START = datetime(2026, 11, 1, tzinfo=UTC)
 NOW = datetime(2026, 11, 11, 6, tzinfo=UTC)
@@ -150,3 +150,25 @@ def test_stale_and_errors(report):
 )
 def test_usd(micro, text):
     assert usd(micro) == text
+
+
+def test_previous_cycle(make_settings):
+    settings = make_settings()
+    rows = (cost("2026-10-31T23:00:00Z", "", "a", 10_000_000),)
+    with db.connect(settings.db_path) as conn:
+        before = datetime(2026, 10, 1, tzinfo=UTC)
+        db.replace_costs(conn, CostSpan(before, START, rows, NOW))
+        db.log_sync(conn, NOW, NOW, data_refreshed_at=NOW)
+        data = summary(conn, settings, NOW, "previous")
+        current = summary(conn, settings, NOW)
+    assert data["cycle_start"] == "2026-10-01T00:00:00+00:00"
+    assert data["cycle_end"] == "2026-11-01T00:00:00+00:00"
+    assert (data["spent_usd"], current["spent_usd"]) == ("10.00", "0.00")
+    assert data["projected_usd"] is data["projected_micro_usd"] is None
+    dates = [day["date"] for day in data["by_day"]]
+    assert (len(dates), dates[0], dates[-1]) == (31, "2026-10-01", "2026-10-31")
+    assert data["by_day"][-1]["usd"] == "10.00"
+
+
+def test_printable():
+    assert printable("a\nb\r\tc\x1b[0m\u202ed\u2028e") == "a b c [0m d e"

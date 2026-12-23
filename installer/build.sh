@@ -16,9 +16,13 @@ tally/app.py
 tally/auth.py
 tally/cycle.py
 tally/db.py
+tally/mcp.py
+tally/page.py
 tally/settings.py
+tally/static/app.css
 tally/summary.py
 tally/sync.py
+tally/templates/index.html
 "
 
 mkdir -p dist
@@ -37,7 +41,12 @@ import sys
 import tarfile
 
 files = sorted(sys.argv[1:])
-folders = sorted({name.rpartition("/")[0] for name in files if "/" in name})
+# Every folder above a file, not only its parent; sorting puts a folder before what is in it.
+folders = set()
+for name in files:
+    parts = name.split("/")[:-1]
+    folders.update("/".join(parts[: depth + 1]) for depth in range(len(parts)))
+folders = sorted(folders)
 
 
 def entry(name, kind, mode, size=0):

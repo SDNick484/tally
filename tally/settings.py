@@ -41,6 +41,7 @@ class Settings:
     lan_cidrs: tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...]
     lan_hosts: frozenset[str]
     api_token: str = field(repr=False)
+    mcp_tokens: tuple[str, ...] = field(repr=False)
 
     @property
     def configured(self) -> bool:
@@ -74,6 +75,7 @@ class Settings:
             lan_cidrs=_networks(get("LAN_CIDRS", DEFAULT_LAN_CIDRS)),
             lan_hosts=frozenset(_items("LAN_HOSTS", get("LAN_HOSTS").lower())),
             api_token=_secret("API_TOKEN", get("API_TOKEN")),
+            mcp_tokens=_tokens("MCP_TOKEN", get("MCP_TOKEN")),
         )
 
 
@@ -103,6 +105,11 @@ def _secret(name: str, text: str) -> str:
     if text and not re.fullmatch(r"[\x21-\x7e]+", text):
         raise SettingsError(f"{name} contains spaces or characters that are not plain ASCII")
     return text
+
+
+def _tokens(name: str, text: str) -> tuple[str, ...]:
+    """Comma-separated secrets, so that one can be rotated. Empty entries are dropped."""
+    return tuple(_secret(name, item.strip()) for item in text.split(",") if item.strip())
 
 
 def _base_url(text: str) -> str:

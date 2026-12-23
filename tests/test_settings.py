@@ -54,7 +54,7 @@ def test_bad_values(name, value):
         Settings.from_env({name: value})
 
 
-@pytest.mark.parametrize("name", ["ANTHROPIC_ADMIN_KEY", "API_TOKEN"])
+@pytest.mark.parametrize("name", ["ANTHROPIC_ADMIN_KEY", "API_TOKEN", "MCP_TOKEN"])
 def test_malformed_secret_is_not_repeated(name):
     with pytest.raises(SettingsError) as caught:
         Settings.from_env({name: "made-up\nsecret"})
@@ -67,3 +67,13 @@ def test_lists_and_aliases():
     )
     assert settings.app_aliases == {"My Key": "my app", "a=b": "c"}
     assert settings.lan_hosts == {"tally.example.com", "other"}
+
+
+def test_mcp_tokens_are_a_list_and_never_shown():
+    settings = Settings.from_env({"MCP_TOKEN": " made-up-one,, made-up-two ,"})
+    assert settings.mcp_tokens == ("made-up-one", "made-up-two")
+    assert "made-up" not in repr(settings)
+    assert Settings.from_env({"MCP_TOKEN": " , "}).mcp_tokens == ()
+    with pytest.raises(SettingsError) as caught:
+        Settings.from_env({"MCP_TOKEN": "made-up-one,made up two"})
+    assert "made" not in str(caught.value)
