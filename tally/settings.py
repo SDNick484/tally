@@ -47,6 +47,7 @@ class Settings:
     alert_thresholds: tuple[int, ...]
     anomaly_multiple_millionths: int
     anomaly_min_micro_usd: int
+    alert_new_usage: bool
     ha_url: str
     ha_token: str = field(repr=False)
     ha_notify_service: str
@@ -92,6 +93,7 @@ class Settings:
             alert_thresholds=_percentages("ALERT_THRESHOLDS", get("ALERT_THRESHOLDS", "50,80,100")),
             anomaly_multiple_millionths=_multiple("ANOMALY_MULTIPLE", get("ANOMALY_MULTIPLE", "3")),
             anomaly_min_micro_usd=_micro_usd("ANOMALY_MIN_USD", get("ANOMALY_MIN_USD", "1.00")),
+            alert_new_usage=_flag("ALERT_NEW_USAGE", get("ALERT_NEW_USAGE", "1")),
             ha_url=_ha_url(get("HA_URL")),
             ha_token=_secret("HA_TOKEN", get("HA_TOKEN")),
             ha_notify_service=_service("HA_NOTIFY_SERVICE", get("HA_NOTIFY_SERVICE")),
@@ -106,6 +108,12 @@ def _integer(name: str, text: str, low: int, high: int) -> int:
     if not low <= value <= high:
         raise SettingsError(f"{name} must be a whole number from {low} to {high}")
     return value
+
+
+def _flag(name: str, text: str) -> bool:
+    if text not in ("0", "1"):
+        raise SettingsError(f"{name} must be 1 (on) or 0 (off)")
+    return text == "1"
 
 
 def _micro_usd(name: str, text: str) -> int:

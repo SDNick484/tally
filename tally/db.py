@@ -71,6 +71,9 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
             PRIMARY KEY (day, api_key_id, model, kind)
         )""",
     ),
+    # 4: when the present status of a key was first seen. Null until the next save, since
+    # an earlier time is not known.
+    ("ALTER TABLE api_keys ADD COLUMN status_since TEXT",),
 )
 
 
@@ -135,12 +138,18 @@ def file_lock(path: Path, wait: bool = True) -> Iterator[None]:
 
 
 def save_api_keys(conn: sqlite3.Connection, keys: Iterable[ApiKey], seen_at: datetime) -> None:
-    """Add and update keys. One that is no longer listed stays, so old spend keeps its name."""
+    """Add and update keys. One that is no longer listed stays, so old spend keeps its name.
+    ``status_since`` is when the present status was first seen."""
+    seen = to_text(seen_at)
     conn.executemany(
-        """INSERT INTO api_keys (id, name, status, seen_at) VALUES (?, ?, ?, ?)
+        """INSERT INTO api_keys (id, name, status, seen_at, status_since)
+           VALUES (?, ?, ?, ?, ?)
            ON CONFLICT (id) DO UPDATE SET
-               name = excluded.name, status = excluded.status, seen_at = excluded.seen_at""",
-        [(key.id, key.name, key.status, to_text(seen_at)) for key in keys],
+               name = excluded.name, status = excluded.status, seen_at = excluded.seen_at,
+               status_since = CASE WHEN api_keys.status IS excluded.status
+                   THEN coalesce(api_keys.status_since, excluded.status_since)
+                   ELSE excluded.status_since END""",
+        [(key.id, key.name, key.status, seen, seen) for key in keys],
     )
 
 
