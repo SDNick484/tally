@@ -261,6 +261,64 @@ h3 {
 .kind-web-search { background: var(--kind-web-search); }
 .kind-other { background: var(--kind-other); }
 
+a {
+  color: var(--accent);
+}
+
+main.wide {
+  max-width: 60rem;
+}
+
+.history tbody th {
+  width: auto;
+}
+
+/* Too many columns for a phone: each cycle becomes a block of labelled lines. */
+@media (max-width: 48rem) {
+  .history thead {
+    display: none;
+  }
+
+  .history tr,
+  .history tbody th,
+  .history td {
+    display: block;
+  }
+
+  .history tr {
+    padding: 0.5rem 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .history tbody th,
+  .history td {
+    padding: 0.1rem 0.25rem;
+    border-bottom: 0;
+    text-align: left;
+  }
+
+  .history tbody th {
+    font-weight: 600;
+  }
+
+  .history td::before {
+    content: attr(data-label) ": ";
+    color: var(--muted);
+  }
+
+  .history td:empty {
+    display: none;
+  }
+
+  .history .app {
+    display: inline;
+  }
+
+  .history .app + .app::before {
+    content: ", ";
+  }
+}
+
 .hidden {
   position: absolute;
   width: 1px;

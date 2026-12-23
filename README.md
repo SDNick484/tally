@@ -6,7 +6,8 @@ Several apps share one monthly API credit, and each knows at most its own
 usage. Once an hour, `tally` asks Anthropic's Usage and Cost Analytics API what
 was spent, by API key, model, and hour, and stores the answer in SQLite. It
 serves a summary of the current credit cycle: spent, remaining, and projected,
-by app, by model, and by day. It also shows what each app's money buys: fresh
+by app, by model, and by day. A history page compares cycles, and a CSV export
+takes the figures elsewhere. It also shows what each app's money buys: fresh
 input, cache writes, cache reads, output, or web search.
 
 Anthropic reports cost per API key, so one key per app, named after the app, is
@@ -155,6 +156,53 @@ itself every 15 minutes. From the top:
   Anthropic's data goes, in the `TZ` time zone.
 
 Until `ANTHROPIC_ADMIN_KEY` is set, the page shows the setup steps instead.
+
+The page ends with a link to the history.
+
+## History and export
+
+`GET /history` compares credit cycles, newest first: dates, spend, credit, what
+was left unused or spent over it, the change from the cycle before, and the three
+apps that spent most. The current cycle is marked as partial and has no change
+figure.
+
+- The **current credit** column is today's `CREDIT_USD` for every cycle. Tally
+  does not know what the credit was in the past.
+- The ledger stores only hours with spend, so it cannot tell how far back it was
+  read. The list starts at the cycle of the earliest stored spend. A cycle before
+  that is not listed, even if the backfill read it and found nothing.
+- The oldest cycle is marked as possibly partial when its stored spend starts
+  after its first day, and as partial when it starts before 1 January 2026.
+- A later cycle with no stored spend is listed with 0.00 and a note. It had no
+  spend, or it was never read, for example because the sync was off for more than
+  a cycle. A backfill settles which.
+- A change is measured against the cycle before, even when that one is partial.
+
+`GET /api/export.csv` is the current cycle as CSV, with the columns `date`
+(local, in `TZ`), `app`, `model`, `usd` (six decimals), and `requests`. Add
+`?cycle=YYYY-MM-DD` for the cycle that contains that date, from the year 2000 on.
+Anything else is refused with status 400. An app or model name that starts with
+`=`, `+`, `-`, `@`, a tab, or a carriage return gets a leading single quote, so
+that a spreadsheet does not run it as a formula. Each cycle on the history page
+links to its CSV.
+
+### Backfill
+
+The sync reads the current and previous cycle. To fill in the spend from before
+tally was installed, run this once, as root on the tally host, with the number of
+cycles before the current one (1 to 12):
+
+```sh
+(set -a; . /etc/conf.d/tally; set +a; cd /opt/tally &&
+  su -s /bin/sh tally -c 'python3 -m tally backfill --cycles 3')
+```
+
+It reads them oldest first, with their breakdown by kind, and prints a line for
+each. Nothing before 1 January 2026, or more than 365 days back, can be read, and
+the line says what was cut. Running it again is safe. It stops at the first error
+and keeps the cycles already stored. A failed breakdown is reported and does not
+stop it. It records no sync and raises no alerts. It does not run while a sync is
+running, and says so.
 
 ## Asking from Claude
 
@@ -317,6 +365,8 @@ UTC day, and if it fails then, it is read again the next day.
 | Path | Answer |
 |---|---|
 | `GET /` | [The page](#the-page) |
+| `GET /history` | [Cycles compared](#history-and-export) |
+| `GET /api/export.csv` | [A cycle as CSV](#history-and-export) |
 | `GET /api/summary` | The summary as JSON. Every amount is there twice: as a string in USD with two decimals, and as an integer in micro-USD |
 | `POST /mcp` | [The MCP endpoint](#asking-from-claude), with its own login |
 | `GET /healthz` | `{"status": "ok"}` when the database opens. No login, and no data |

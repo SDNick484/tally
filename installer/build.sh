@@ -17,6 +17,7 @@ tally/app.py
 tally/auth.py
 tally/cycle.py
 tally/db.py
+tally/history.py
 tally/mcp.py
 tally/notify.py
 tally/page.py
@@ -24,6 +25,7 @@ tally/settings.py
 tally/static/app.css
 tally/summary.py
 tally/sync.py
+tally/templates/history.html
 tally/templates/index.html
 "
 

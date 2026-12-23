@@ -1,5 +1,5 @@
-"""Command line entry point: ``python3 -m tally sync``, ``alerts --dry-run``, or
-``notify-test``."""
+"""Command line entry point: ``python3 -m tally sync``, ``backfill --cycles N``,
+``alerts --dry-run``, or ``notify-test``."""
 
 import argparse
 import logging
@@ -15,13 +15,23 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="tally")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("sync", help="fetch cost data from Anthropic into the ledger")
+    back = commands.add_parser("backfill", help="fetch earlier cycles into the ledger")
+    back.add_argument(
+        "--cycles",
+        type=int,
+        choices=range(1, 13),
+        metavar="N",
+        required=True,
+        help="how many cycles before the current one, 1 to 12",
+    )
     dry = commands.add_parser("alerts", help="show the alerts that would fire now")
     # Raising and sending alerts is the sync's work, under its lock.
     dry.add_argument(
         "--dry-run", action="store_true", required=True, help="print them and write nothing"
     )
     commands.add_parser("notify-test", help="send one test notification to Home Assistant")
-    command = parser.parse_args(argv).command
+    args = parser.parse_args(argv)
+    command = args.command
 
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
@@ -35,6 +45,8 @@ def main(argv=None) -> int:
         return _dry_run(settings)
     if command == "notify-test":
         return _notify_test(settings)
+    if command == "backfill":
+        return sync.backfill(settings, args.cycles)
     return sync.run(settings)
 
 

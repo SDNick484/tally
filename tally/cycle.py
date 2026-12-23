@@ -4,6 +4,8 @@ import calendar
 from datetime import UTC, date, datetime, timedelta, tzinfo
 
 HOUR = timedelta(hours=1)
+# The cost report has nothing before this.
+API_EARLIEST = datetime(2026, 1, 1, tzinfo=UTC)
 
 
 def _start_in_month(year: int, month: int, cycle_day: int) -> date:
