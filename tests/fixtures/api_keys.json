@@ -1,0 +1,11 @@
+{
+  "data": [
+    {"id": "apikey_test_alpha", "type": "api_key", "name": "logwatch", "status": "active"},
+    {"id": "apikey_test_beta", "type": "api_key", "name": "cookbooks", "status": "active"},
+    {"id": "apikey_test_gamma", "type": "api_key", "name": "cookbooks-ask", "status": "inactive"},
+    {"id": "apikey_test_old", "type": "api_key", "name": "shared", "status": "archived"}
+  ],
+  "first_id": "apikey_test_alpha",
+  "has_more": false,
+  "last_id": "apikey_test_old"
+}
