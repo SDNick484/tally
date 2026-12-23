@@ -16,7 +16,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
-DEFAULT_LAN_CIDRS = "127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12"
+DEFAULT_LAN_CIDRS = "127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
 MICRO_PER_USD = 1_000_000
 
 
