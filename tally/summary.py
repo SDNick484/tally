@@ -2,6 +2,7 @@
 
 import sqlite3
 from collections import defaultdict
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta, tzinfo
 
 from .cycle import cycle_bounds, floor_hour, from_text, previous_cycle_bounds, to_text
@@ -44,6 +45,7 @@ def summary(
         "by_app": _by_app(conn, settings, rows, spent),
         "by_model": _groups(rows, lambda row: row["model"] or NO_MODEL, spent),
         "by_day": _by_day(rows, start, min(now, end - timedelta(seconds=1)), settings),
+        "alerts": _alerts(conn, start, end),
         "last_sync_at": last["finished_at"] if last else None,
         "last_sync_ok": bool(last["ok"]) if last else None,
         "last_sync_error": last["error"] if last else None,
@@ -96,17 +98,35 @@ def _projection(spent: int, start: datetime, end: datetime, refreshed_at: str | 
     return spent * ((end - start) // second) // (elapsed // second)
 
 
-def _by_app(conn: sqlite3.Connection, settings: Settings, rows: list, spent: int) -> list[dict]:
+def app_namer(conn: sqlite3.Connection, settings: Settings) -> Callable[[str], str]:
+    """A function from an API key ID to the app its spend belongs to."""
     names = {row["id"]: row["name"] for row in conn.execute("SELECT id, name FROM api_keys")}
 
-    def app(row: sqlite3.Row) -> str:
-        key_id = row["api_key_id"]
+    def app(key_id: str) -> str:
         if not key_id:
             return UNATTRIBUTED
         name = names.get(key_id) or key_id
         return settings.app_aliases.get(name, name)
 
-    return _groups(rows, app, spent, always=(UNATTRIBUTED,))
+    return app
+
+
+def _by_app(conn: sqlite3.Connection, settings: Settings, rows: list, spent: int) -> list[dict]:
+    app = app_namer(conn, settings)
+    return _groups(rows, lambda row: app(row["api_key_id"]), spent, always=(UNATTRIBUTED,))
+
+
+def _alerts(conn: sqlite3.Connection, start: datetime, end: datetime) -> list[dict]:
+    """The alerts of a cycle that were queued for sending, newest first. One with no outbox
+    row was only recorded, because a higher threshold spoke for it."""
+    rows = conn.execute(
+        """SELECT created_at, title, message, severity FROM alerts
+           WHERE created_at >= ? AND created_at < ?
+             AND key IN (SELECT alert_key FROM outbox)
+           ORDER BY created_at DESC, rowid DESC""",
+        (to_text(start), to_text(end)),
+    )
+    return [dict(row) for row in rows]
 
 
 def _groups(rows: list, name_of, spent: int, always: tuple[str, ...] = ()) -> list[dict]:
@@ -166,6 +186,11 @@ def as_text(data: dict, tz: tzinfo = UTC, period: str = "cycle") -> str:
         + next((g["usd"] for g in data["by_app"] if g["name"] == UNATTRIBUTED), usd(0))
         + " USD"
     )
+    if data["alerts"]:
+        count = len(data["alerts"])
+        lines.append(
+            f"Alerts this cycle: {count}. Latest: {printable(data['alerts'][0]['title'])}."
+        )
     lines.append(_freshness_line(data, tz))
     return "\n".join(lines)
 

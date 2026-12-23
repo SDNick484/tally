@@ -43,6 +43,18 @@ tail /var/log/tally.log</code></pre></li>
 {% if banner.error %}<p class="error">{{ banner.error }}</p>{% endif %}
 </div>
 {% endif %}
+{% if alerts %}
+<section class="card alerts">
+<h2>Alerts this cycle</h2>
+<ul>
+{% for alert in alerts %}
+<li><strong>{{ alert.title }}</strong> <span class="muted">{{ alert.day }}</span><br>
+{{ alert.message }}</li>
+{% endfor %}
+</ul>
+{% if more_alerts %}<p class="muted">And {{ more_alerts }} older.</p>{% endif %}
+</section>
+{% endif %}
 </div>
 
 {# Cycle bar. #}

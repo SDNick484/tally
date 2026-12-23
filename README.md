@@ -12,8 +12,8 @@ Anthropic reports cost per API key, so one key per app, named after the app, is
 all the attribution needs. No app changes its code, and tally never sees or
 proxies API traffic.
 
-It shows the cycle on one web page, and an MCP tool lets a Claude session ask
-what has been spent. Alerts are planned; see the open `Prompt:` issues.
+It shows the cycle on one web page, an MCP tool lets a Claude session ask what
+has been spent, and [alerts](#alerts) reach your phone through Home Assistant.
 
 ## Before you install
 
@@ -121,6 +121,12 @@ the default. Run `rc-service tally restart` after a change.
 | `LAN_HOSTS` | none | Comma-separated local hostnames that LAN devices may use for tally. IP addresses and `localhost` always work. |
 | `API_TOKEN` | none | Bearer token for scripts. Empty turns token access off. |
 | `MCP_TOKEN` | none | Bearer tokens for the [MCP endpoint](#asking-from-claude), comma-separated so that one can be rotated. Empty turns the endpoint off. |
+| `ALERT_THRESHOLDS` | `50,80,100` | Percentages of `CREDIT_USD` that raise an alert, comma-separated, each from 1 to 1000. |
+| `ANOMALY_MULTIPLE` | `3` | An app is flagged above this many times its median day. From 1 to 1000. |
+| `ANOMALY_MIN_USD` | `1.00` | A day on which an app spent less than this is never flagged. |
+| `HA_URL` | none | Home Assistant, such as `http://homeassistant.example:8123`. |
+| `HA_TOKEN` | none | A Home Assistant [long-lived access token](#setting-up-home-assistant). |
+| `HA_NOTIFY_SERVICE` | none | The notify service without `notify.`, such as `mobile_app_phone`. |
 
 ## The page
 
@@ -130,6 +136,7 @@ itself every 15 minutes. From the top:
 
 - **A banner**, only when the last sync failed (with the error) or no sync has
   succeeded in 3 hours.
+- **Alerts this cycle**, only when there are any: the newest five.
 - **This cycle**: spent of the credit, a bar, what remains, the cycle's dates,
   and the days left. A tick on the bar marks how far through the cycle the data
   is, so spend ahead of pace shows. The bar changes colour at 80 percent and
@@ -182,7 +189,76 @@ claude mcp add --transport http tally https://tally.example.com/mcp \
 A request from a browser page is refused unless its `Origin` is `claude.ai`,
 `claude.com`, `localhost`, an IP address, or a name in `LAN_HOSTS`.
 
-## Home Assistant
+## Alerts
+
+After each hourly sync, successful or not, tally checks four rules. Each alert
+is raised once, and nothing but a notification ever happens: tally does not
+disable a key, change a limit, or stop an app.
+
+- **Threshold:** spend in this cycle reached a percentage in `ALERT_THRESHOLDS`
+  of `CREDIT_USD` (if one sync crosses several, only the highest is sent).
+- **Projection:** the projected spend at the end of the cycle is more than
+  `CREDIT_USD`.
+- **Unusual spend:** an app, `unattributed` included, spent on the last complete
+  UTC day more than `ANOMALY_MULTIPLE` times its median day over the 14 days
+  before (days without spend count as zero), and at least `ANOMALY_MIN_USD`,
+  once it has 7 days of history.
+- **Stale sync:** no sync has succeeded for 24 hours, followed by one
+  "recovered" notice at the next success.
+
+A threshold that has been sent stays sent for that cycle, even if you raise
+`CREDIT_USD` afterwards. A day is judged once Anthropic's data reaches 6 hours
+past its end. The rules run as part of the sync, so if the sync never runs (the
+host or `crond` is off), nothing alerts; the stale sensor under
+[Home Assistant sensors](#home-assistant-sensors) covers that from outside.
+
+Alerts are also listed on the page, in `alerts` in `/api/summary`, and in the
+MCP tool's answer. A notification that cannot be delivered waits, and each
+later sync tries again, oldest first. The same happens while any `HA_` setting
+is empty, so what has collected is sent once all three are set. Delivery is at
+least once: a notification can arrive twice if the sync is killed while sending.
+
+### What to do when one arrives
+
+| Alert | What to do |
+|---|---|
+| Threshold at 50 or 80 percent | Look at the page's **By app** table. If an app is spending more than you expect, check its model setting and how often it runs. |
+| Threshold at 100 percent | Requests may now be failing for every app. Check the Billing page, and stop or reconfigure the apps that can wait. |
+| Projection | There is still time: lower the usage of the biggest apps, or accept that the credit ends before the cycle does. |
+| Unusual spend | Check that app for a loop, a retry storm, or a wrong model setting. If its key may have leaked, disable it in the Console. |
+| Stale sync | Read `/var/log/tally.log`. The usual cause is an expired Admin key: [rotate it](#the-admin-key). |
+| Recovered | Nothing. The figures are current again. |
+
+### Setting up Home Assistant
+
+1. In Home Assistant, open your profile (your name at the bottom of the
+   sidebar), then **Security**, then **Long-lived access tokens**, and create
+   one. It is shown only once. The token can do whatever its user can, so
+   consider a separate user without admin rights for it.
+2. Under **Developer tools**, **Actions**, search for `notify` and pick the one
+   for your phone, such as `notify.mobile_app_phone`.
+3. Put all three settings in `/etc/conf.d/tally`. Over `http`, the token crosses
+   your network unencrypted, so keep that to a network you trust.
+
+   ```sh
+   vim /etc/conf.d/tally
+   ```
+
+4. Send a test, as root on the tally host:
+
+   ```sh
+   (set -a; . /etc/conf.d/tally; set +a; cd /opt/tally &&
+     su -s /bin/sh tally -c 'python3 -m tally notify-test')
+   ```
+
+   It prints the HTTP status. 200 means Home Assistant accepted it, and 401
+   means the token is wrong.
+
+To see what would fire now without recording or sending anything, run the same
+command with `python3 -m tally alerts --dry-run` in place of
+`python3 -m tally notify-test`.
+
+## Home Assistant sensors
 
 To show the numbers as Home Assistant sensors, see [Home Assistant](docs/home-assistant.md).
 

@@ -80,6 +80,16 @@ p {
   border-left-width: 0.6rem;
 }
 
+.alerts ul {
+  margin: 0;
+  padding-left: 1.2rem;
+}
+
+.alerts li {
+  margin-bottom: 0.4rem;
+  overflow-wrap: anywhere;
+}
+
 .error,
 code,
 pre {

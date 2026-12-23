@@ -4,7 +4,7 @@ import logging
 import sqlite3
 from datetime import UTC, datetime
 
-from . import admin_api, db
+from . import admin_api, alerts, db, notify
 from .cycle import cycle_bounds, floor_hour, previous_cycle_bounds, to_text
 from .settings import Settings
 
@@ -35,6 +35,7 @@ def _sync(settings: Settings, now: datetime) -> int:
             log.error("sync failed: %s", exc)
             with db.transaction(conn):
                 db.log_sync(conn, now, datetime.now(UTC), error=str(exc))
+            _alert(conn, settings, now)
             return 1
 
         # A span without a refresh time carries no data at all, which is not the same as
@@ -55,7 +56,19 @@ def _sync(settings: Settings, now: datetime) -> int:
             len(keys),
             to_text(refreshed) if refreshed else "unknown (no export for this cycle yet)",
         )
+        _alert(conn, settings, now)
         return 0
+
+
+def _alert(conn: sqlite3.Connection, settings: Settings, now: datetime) -> None:
+    """Raise new alerts and send what waits. The sync is already stored, so a failure
+    here is logged and changes nothing about it."""
+    # Separately, so that a fault in the rules does not hold back what is already queued.
+    for step in (alerts.record, notify.flush):
+        try:
+            step(conn, settings, now)
+        except Exception:
+            log.exception("alerts failed")
 
 
 def _fetch(
