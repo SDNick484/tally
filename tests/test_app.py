@@ -23,7 +23,9 @@ def get(client, path, host="localhost", peer="127.0.0.1"):
 
 def test_healthz_needs_no_login(client):
     response = get(client, "/healthz", "tally.example.com", "192.0.2.10")
-    assert (response.status_code, response.json) == (200, {"status": "ok"})
+    assert response.status_code == 200
+    # No commit: only ha-deploy writes the file that names it.
+    assert response.json == {"status": "ok", "commit": None, "repo": None}
 
 
 def test_healthz_reports_a_broken_database(make_settings, tmp_path):

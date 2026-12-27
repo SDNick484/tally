@@ -1,0 +1,36 @@
+# What ha-deploy's release mode needs to deploy tally on every green merge to main
+# (https://github.com/SDNick484/ha-deploy, docs/contract.md). Nothing here is host specific: the
+# health URL and the pins this file must stay inside are in the deploy host's own registry, and
+# the settings are in /etc/conf.d/tally on the host.
+# deploy/rehearse.sh (the CI job `release`) runs a real adopt, deploy, and rollback with it.
+schema = 1
+service_user = "tally"
+services = ["tally"]
+# The same list as the `apk add` in installer/setup-head.sh (a test compares them). The app runs
+# on Alpine's own packages, so a release holds no venv.
+apk_packages = ["python3", "py3-flask", "py3-gunicorn", "py3-jwt", "py3-cryptography", "tzdata"]
+# The ledger. Copied before every deploy, and put back after a failed one.
+data_dirs = ["/var/lib/tally"]
+build = ["sh", "deploy/build.sh"]
+# Changes to these alone do not change what runs, so they need no deploy.
+ignore_paths = [
+    ".github",
+    ".gitignore",
+    "CLAUDE.md",
+    "README.md",
+    "deploy/rehearse.sh",
+    "dist",
+    "docs",
+    "installer",
+    "tests",
+]
+
+# No migrate: tally changes its schema when it opens the ledger.
+[init_scripts]
+tally = "deploy/tally.initd"
+
+# Installed as /etc/periodic/hourly/tally-sync, in place of the installer's file of that name.
+[[cron]]
+name = "sync"
+period = "hourly"
+script = "deploy/sync.sh"

@@ -37,8 +37,20 @@ jobs:
           sh -n installer/setup-head.sh
           sh -n installer/build.sh
           sh -n dist/setup-tally.sh
-      - run: shellcheck installer/*.sh
+      - run: shellcheck installer/*.sh deploy/*.sh deploy/tally.initd
       - name: dist/ matches a fresh build
         run: |
           installer/build.sh
           git diff --exit-code dist/
+
+  # ha-deploy only deploys a commit whose checks passed, so this job is what keeps a broken
+  # manifest, init script, or installer off the host.
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rehearse an adoption, a deploy, and a rollback
+        run: docker run --rm -v "$PWD:/src:ro" alpine:3.24 sh /src/deploy/rehearse.sh

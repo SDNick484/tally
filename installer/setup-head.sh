@@ -77,38 +77,14 @@ HEAD
 	chmod 0640 "$CONF"
 }
 
+# True when ha-deploy deploys tally here: /opt/tally then holds its releases, and the app, the
+# init script, the cron file, and restarts are all its work.
+adopted() {
+	[ -e "$APP_DIR/current" ] || [ -L "$APP_DIR/current" ]
+}
+
 write_init() {
-	cat >"$INIT" <<'SCRIPT'
-#!/sbin/openrc-run
-# Written by setup-tally.sh; changes are lost when it runs again.
-
-# OpenRC reads conf.d without exporting it, and the app takes its settings from the
-# environment, so read it once more with everything exported.
-set -a
-. /etc/conf.d/tally
-set +a
-
-name="tally"
-description="Ledger of Claude API spend"
-supervisor=supervise-daemon
-command=/usr/bin/gunicorn
-command_args="--workers 1 --threads 2 --bind ${BIND:-0.0.0.0}:${PORT:-8795} 'tally.app:create_app()'"
-command_user=tally:tally
-directory=/opt/tally
-output_log=/var/log/tally.log
-error_log=/var/log/tally.log
-respawn_delay=5
-
-depend() {
-	need net
-	after firewall
-}
-
-start_pre() {
-	checkpath -f -m 0640 -o tally:tally /var/log/tally.log
-}
-SCRIPT
-	chmod 0755 "$INIT"
+	install -m 0755 "$APP_DIR/deploy/tally.initd" "$INIT"
 }
 
 write_cron() {
@@ -166,7 +142,7 @@ start_services() {
 	rc-update add crond default
 	rc-update add tally default
 	rc-service crond status >/dev/null 2>&1 || rc-service crond start
-	rc-service tally restart
+	adopted || rc-service tally restart
 }
 
 check_health() {
@@ -202,11 +178,18 @@ main() {
 	apk add python3 py3-flask py3-gunicorn py3-jwt py3-cryptography tzdata
 
 	create_user
-	install_app
+	if adopted; then
+		say "ha-deploy deploys tally here, so this leaves the app, the init script, and the"
+		say "hourly sync alone. It only adds missing settings."
+	else
+		install_app
+	fi
 	write_conf
 	create_dirs
-	write_init
-	write_cron
+	if ! adopted; then
+		write_init
+		write_cron
+	fi
 	start_services
 	check_health
 

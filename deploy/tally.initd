@@ -1,0 +1,38 @@
+#!/sbin/openrc-run
+# OpenRC service for tally, installed as /etc/init.d/tally by the installer and by ha-deploy
+# (deploy/app.toml). Changes made on the host are lost when either runs again.
+# shellcheck shell=sh
+# shellcheck disable=SC2034 # OpenRC reads these.
+
+# OpenRC reads conf.d without exporting it, and the app takes its settings from the
+# environment, so read it once more with everything exported.
+set -a
+# shellcheck source=/dev/null
+. /etc/conf.d/tally
+set +a
+
+name="tally"
+description="Ledger of Claude API spend"
+supervisor=supervise-daemon
+command=/usr/bin/gunicorn
+command_args="--workers 1 --threads 2 --bind ${BIND:-0.0.0.0}:${PORT:-8795} 'tally.app:create_app()'"
+command_user=tally:tally
+# With ha-deploy, the code is the release that `current` points at. Use the release itself, so
+# that a process never sees files, or the COMMIT, of a release that it does not run.
+if [ -e /opt/tally/current ]; then
+	directory=$(readlink -f /opt/tally/current)
+else
+	directory=/opt/tally
+fi
+output_log=/var/log/tally.log
+error_log=/var/log/tally.log
+respawn_delay=5
+
+depend() {
+	need net
+	after firewall
+}
+
+start_pre() {
+	checkpath -f -m 0640 -o tally:tally /var/log/tally.log
+}
