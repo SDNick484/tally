@@ -2,6 +2,7 @@
 endpoint."""
 
 import logging
+import re
 import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
@@ -27,6 +28,21 @@ SECURITY_HEADERS = {
     "Referrer-Policy": "no-referrer",
     "Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'",
 }
+
+
+COMMIT_FILE = Path(__file__).parent.parent / "COMMIT"
+
+
+def deployed() -> dict:
+    """The commit and repository that ha-deploy wrote beside the app. Both are null after a
+    plain install, which has no such file."""
+    try:
+        lines = COMMIT_FILE.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeDecodeError):
+        lines = []
+    if not lines or not re.fullmatch(r"[0-9a-f]{40}", lines[0]):
+        return {"commit": None, "repo": None}
+    return {"commit": lines[0], "repo": lines[1] if len(lines) > 1 else None}
 
 
 def create_app(settings: Settings | None = None) -> Flask:
@@ -64,9 +80,11 @@ def create_app(settings: Settings | None = None) -> Flask:
     def healthz():
         try:
             with db.connect(settings.db_path):
-                return {"status": "ok"}
+                return {"status": "ok", **deployed()}
         except (OSError, sqlite3.Error):
             app.logger.exception("the database does not open")
+            # No commit: ha-deploy takes a 503 that names one as deployed, and a release that
+            # cannot open the ledger has to be rolled back.
             return {"status": "error"}, 503
 
     @app.get("/api/summary")

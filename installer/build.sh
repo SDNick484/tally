@@ -9,6 +9,7 @@ cd "$(dirname "$0")/.."
 # One file per line.
 PAYLOAD_FILES="
 LICENSE
+deploy/tally.initd
 tally/__init__.py
 tally/__main__.py
 tally/admin_api.py

@@ -27,7 +27,7 @@ supported Python.
 ruff check .
 ruff format --check .
 pytest
-shellcheck installer/*.sh
+shellcheck installer/*.sh deploy/*.sh deploy/tally.initd
 installer/build.sh && git diff --exit-code dist/
 ```
 
@@ -64,6 +64,10 @@ has a stub of the Admin API on loopback, and blocks everything else.
   README's settings table. A test compares the three.
 - **A file under `tally/`**: a line in `PAYLOAD_FILES` in `installer/build.sh`. A
   test compares the two.
+- **An Alpine package**: the `apk add` line in `installer/setup-head.sh` and
+  `apk_packages` in `deploy/app.toml`. A test compares the two.
+- **`deploy/`, the installer, or a path on the host**: run `deploy/rehearse.sh`. CI
+  runs it too, and ha-deploy deploys every green merge to `main`.
 - **The schema**: a new entry at the end of `MIGRATIONS` in `tally/db.py`. Never
   edit one that has shipped.
 - **Any change to the app or the installer**: tests, README.md, and a rebuilt

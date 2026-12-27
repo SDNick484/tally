@@ -86,7 +86,8 @@ rc-service tally restart
 tail /var/log/tally.log
 ```
 
-To upgrade, run a newer `setup-tally.sh`. It replaces the app, adds settings
+To upgrade, run a newer `setup-tally.sh`, or let
+[ha-deploy](#deploying-with-ha-deploy) do it. The installer replaces the app, adds settings
 that are missing from the settings file, and never changes a value or the
 ledger.
 
@@ -98,6 +99,49 @@ ledger.
 | `/etc/init.d/tally` | The web app's OpenRC service |
 | `/etc/periodic/hourly/tally-sync` | The hourly sync, run by `crond` |
 | `/var/log/tally.log` | Output of both |
+
+### Deploying with ha-deploy
+
+[ha-deploy](https://github.com/SDNick484/ha-deploy) can take over from the
+installer. It then deploys every green merge to `main` by itself, copies the
+ledger first, and puts the last release back when a new one does not start.
+
+Install tally as above first. Then, as root on a host where ha-deploy runs, clone
+the repository for it:
+
+```sh
+install -d -o deploy -g deploy /srv/apps
+su -s /bin/sh deploy -c 'git clone https://github.com/SDNick484/tally.git /srv/apps/tally'
+vim /etc/ha-deploy/projects.conf
+```
+
+Add this line, with your own port if you changed it:
+
+```
+tally name="tally" mode=release repo=SDNick484/tally src=/srv/apps/tally dest=/opt/tally service=tally user=tally health=http://127.0.0.1:8795/healthz checks="release"
+```
+
+Then check it, and adopt the running install:
+
+```sh
+rc-service ha-deploy reload
+su -s /bin/sh deploy -c 'ha-deploy manifest-check /srv/apps/tally/deploy/app.toml --project tally'
+su -s /bin/sh deploy -c 'ha-deploy adopt tally --sha "$(git -C /srv/apps/tally rev-parse HEAD)"'
+wget -qO- http://127.0.0.1:8795/healthz
+```
+
+The last command names the commit. From then on:
+
+- The app is in `/opt/tally/current`. In the commands on this page that start with
+  `cd /opt/tally`, use that folder instead.
+- The installer's copy of the app is no longer used. Remove it with
+  `rm -r /opt/tally/tally /opt/tally/LICENSE`, and `/opt/tally/deploy` if it is there.
+- Running the installer again only adds missing settings. It leaves the app, the
+  init script, the hourly sync, and the running service alone.
+- To pause deploys, run `su -s /bin/sh deploy -c 'ha-deploy hold tally'`, and
+  `release` in place of `hold` to go on.
+
+If `adopt` fails, it stops, undoes nothing, and says what to put back.
 
 ## Settings
 
@@ -445,7 +489,7 @@ UTC day, and if it fails then, it is read again the next day.
 | `GET /api/export.csv` | [A cycle as CSV](#history-and-export) |
 | `GET /api/summary` | The summary as JSON. Every amount is there twice: as a string in USD with two decimals, and as an integer in micro-USD |
 | `POST /mcp` | [The MCP endpoint](#asking-from-claude), with its own login |
-| `GET /healthz` | `{"status": "ok"}` when the database opens. No login, and no data |
+| `GET /healthz` | `status` is `ok` when the database opens. `commit` and `repo` say what [ha-deploy](#deploying-with-ha-deploy) installed, and are null after a plain install. No login, and no data |
 
 Everything except `/healthz` and `/mcp` needs one of these:
 

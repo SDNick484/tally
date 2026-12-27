@@ -25,7 +25,7 @@ def shell(tmp_path):
     def run(code):
         script = f"""
             . '{HEAD}'
-            CONF='{tmp_path}/conf' INIT='{tmp_path}/init' CRON='{tmp_path}/cron'
+            APP_DIR='{REPO}' CONF='{tmp_path}/conf' INIT='{tmp_path}/init' CRON='{tmp_path}/cron'
             chown() {{ :; }}
             {code}
         """
@@ -97,6 +97,22 @@ def run_service_script(shell, tmp_path, which, run):
     return json.loads(output)
 
 
+def test_init_script_runs_the_release_when_there_is_one(shell, tmp_path):
+    """And the release itself, not the link: a process must not see the next one's files."""
+    (tmp_path / "conf").write_text("PORT='9001'\n")
+    script = (REPO / "deploy/tally.initd").read_text()
+    script = script.replace("/etc/conf.d/tally", f"{tmp_path}/conf")
+    script = script.replace("/opt/tally", str(tmp_path))
+    show = f"{script}\necho $directory"
+    assert shell(show).strip() == str(tmp_path)
+    assert shell("APP_DIR=$(dirname $CONF); adopted || echo no").strip() == "no"
+    release = tmp_path / "releases/abc"
+    release.mkdir(parents=True)
+    (tmp_path / "current").symlink_to("releases/abc")
+    assert shell(show).strip() == str(release)
+    assert shell("APP_DIR=$(dirname $CONF); adopted && echo yes").strip() == "yes"
+
+
 @pytest.mark.parametrize(
     ("which", "run"),
     [
@@ -117,7 +133,8 @@ def test_settings_reach_the_process(shell, tmp_path, which, run):
 
 
 def test_payload_is_the_app():
-    """Every module is in the installer, unchanged. Fails when dist/ needs a rebuild."""
+    """Every module and the init script are in the installer, unchanged. Fails when dist/ needs
+    a rebuild."""
     built = (REPO / "dist/setup-tally.sh").read_text()
     assert built.startswith(HEAD.read_text())
     assert built.endswith('\nPAYLOAD\n}\n\nmain "$@"\n')
@@ -129,4 +146,5 @@ def test_payload_is_the_app():
         for path in (REPO / "tally").rglob("*")
         if path.is_file() and "__pycache__" not in path.parts
     }
-    assert packed == {"LICENSE": (REPO / "LICENSE").read_bytes(), **app}
+    others = {name: (REPO / name).read_bytes() for name in ("LICENSE", "deploy/tally.initd")}
+    assert packed == {**others, **app}
