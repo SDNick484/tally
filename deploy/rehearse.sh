@@ -63,12 +63,12 @@ kept() {
 	grep -q '^# rehearsal marker$' $CONF || fail "$1 lost the marker in $CONF"
 	[ "$(cat $DATA/marker)" = marker ] || fail "$1 lost the marker in $DATA"
 }
-# The API address in the settings is a closed port, so a sync that has its settings says that it
-# got no answer, and one that lost them says that it is not configured.
+# The API address in the settings is an empty web server, so a sync that has its settings says
+# that it was answered 404, and one that lost them says that it is not configured.
 syncs() {
 	: >$LOG
-	if $SYNC; then fail "$1, a sync with no API to ask reported success"; fi
-	grep -q 'tally.sync' $LOG || fail "$1, the sync logged nothing"
+	if $SYNC; then fail "$1, a sync without the real API reported success"; fi
+	grep -q 'tally.sync.*404' $LOG || fail "$1, the sync did not ask the API in the settings"
 	if grep -q 'not configured' $LOG; then fail "$1, the sync did not get the settings"; fi
 	if grep -q "$FAKE_KEY" $LOG; then fail "$1, the Admin key is in $LOG"; fi
 	[ "$(stat -c %U $LOG $DATA/tally.db | sort -u)" = tally ] || fail "$1, the sync ran as another user"
@@ -118,7 +118,9 @@ sh "${START:-/src/dist/setup-tally.sh}" >/tmp/setup.log 2>&1 || {
 	fail "the installer failed"
 }
 sed -i "s|^ANTHROPIC_ADMIN_KEY=.*|ANTHROPIC_ADMIN_KEY='$FAKE_KEY'|" $CONF
-sed -i "s|^ANTHROPIC_BASE_URL=.*|ANTHROPIC_BASE_URL='http://127.0.0.1:9'|" $CONF
+sed -i "s|^ANTHROPIC_BASE_URL=.*|ANTHROPIC_BASE_URL='http://127.0.0.1:9999'|" $CONF
+mkdir -p /tmp/empty
+python3 -m http.server --bind 127.0.0.1 --directory /tmp/empty 9999 >/dev/null 2>&1 &
 echo '# rehearsal marker' >>$CONF
 echo marker >$DATA/marker
 chown tally:tally $DATA/marker

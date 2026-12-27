@@ -52,5 +52,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # ha-deploy refuses a commit from a shallow clone.
+          fetch-depth: 0
       - name: Rehearse an adoption, a deploy, and a rollback
         run: docker run --rm -v "$PWD:/src:ro" alpine:3.24 sh /src/deploy/rehearse.sh
